@@ -1,10 +1,14 @@
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List
+from model_evaluation_framework.generation_output import GenerationOutput
 from model_evaluation_framework.model_evaluator import ModelEvaluator, Connection
 import pandas as pd
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm.rich import tqdm
+import re
+
 
 class LocalModelEvaluator(ModelEvaluator):
     """Model evaluator for local model evaluation."""
@@ -50,7 +54,7 @@ class LocalModelEvaluator(ModelEvaluator):
             self.logger.error(error_msg)
             raise
 
-    def _evaluate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, connection_name: str, connection: Connection, **kwargs) -> Dict[str, Any]:
+    def _generate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, connection_name: str, connection: Connection, **kwargs) -> Dict[str, Any]:
         """Evaluate a single record using the specified generator and connection.
 
         Args:
@@ -64,13 +68,77 @@ class LocalModelEvaluator(ModelEvaluator):
             Evaluation result for the record
         """
         try:
-            output = generator_model.generate(input=record, connection=connection, **kwargs)
-            self.logger.debug(f"Generated output: {output}")
+            generator_output = generator_model.generate(input=record, connection=connection, **kwargs)
+            self.logger.debug(f"Generated output: {generator_output}")
         except Exception as e:
             self.logger.error(f"Generation failed for {generator_name} with connection {connection_name}: {str(e)}")
             raise
         
-        # TODO: add here the logic to evaluate the output - run over all metrics in metrics_registry
+        return GenerationOutput(
+            generator_output=generator_output,
+            generator_name=generator_name,
+            connection_name=connection_name,
+            record=record,
+            args=kwargs)
+    
+    def _generate_unique_run_id(self, experiment_name: str, generator_name: str, connection_name: str, args: Dict[str, Any]) -> str:
+        """Generate a unique run ID for the evaluation.
+
+        Returns:
+            Unique run ID
+        """
+        
+        encoded_experiment_name = self._encode_experiment_name(experiment_name)
+        
+        # args are a dictionary key (string) and array of values, flatten them into a single string
+        # e.g. {"arg1": ["value1"], "arg2": ["value2a", "value2b"]} -> "arg1_value1_arg2_value2a_value2b"
+        flat_args = "_".join([f"{key}_{str(value) if not isinstance(value, (list, tuple)) else '_'.join(map(str, value))}" for key, value in args.items()])
+        
+        return f"exp_{encoded_experiment_name}_gen_{generator_name}_con_{connection_name}_args_{flat_args}"
+    
+    def _encode_experiment_name(self, experiment_name: str) -> str:
+        """Encode the experiment name to be used in the file name.
+
+        Args:
+            experiment_name: Name of the experiment
+        Returns:
+            Encoded experiment name
+        """
+        # Replace spaces with underscores and remove special characters
+        return re.sub(r'[/\\:*?"<>|\s]', '_', experiment_name.lower())
+    
+    def _save_generation_result(self, result: GenerationOutput) -> None:
+        """Save the generation result to a file.
+
+        Args:
+            result: Generation output object containing the result
+        """
+        unique_run_id = self._generate_unique_run_id(
+            experiment_name=self.config.experiment.name,
+            generator_name=result.generator_name,
+            connection_name=result.connection_name,
+            args=result.args
+        )
+        
+        # Get path to output file relative to this python class
+        current_dir = Path(__file__).parent.parent.parent
+        output_path = current_dir / self.config.experiment.output_path / f"{unique_run_id}.jsonl"
+        
+        # ensure the output directory exists, create it if not
+        self.logger.debug(f"Output path: {output_path}")
+        output_dir = output_path.parent
+        if not output_dir.exists():
+            output_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Save the result to a file
+        try:
+            with open(output_path, "a") as f:
+                f.write(json.dumps(result.to_dict()) + "\n")
+            self.logger.debug(f"Successfully saved generation result to {output_path}")
+        except Exception as e:
+            error_msg = f"Failed to save generation result: {str(e)}"
+            self.logger.error(error_msg)
+            raise
 
     def evaluate(self, **kwargs: Any) -> Dict[str, Any]:
         """Evaluate models on datasets using registered generators.
@@ -111,19 +179,19 @@ class LocalModelEvaluator(ModelEvaluator):
             for dataset_name in datasets:
                 self.logger.debug(f"Processing dataset: {dataset_name}")
                 
-                # Submit tasks to the executor for each record in the dataset
-                for record in datasets[dataset_name]:
-                    for generator in self.generators_registry.keys():
-                        generator_model = self.generators_registry[generator]["model"]
-                        generator_config = self.generators_registry[generator]["config"]
-                        generator_args_combinations = self.generators_registry[generator]["args"]
-                        for connection_name in generator_config.connections:
-                            connection = self.connections_registry[connection_name]
-                            
-                            for generator_args in generator_args_combinations:
+                # Submit a task to the executor for every combination of generator, connection, and record in the dataset
+                for generator in self.generators_registry.keys():
+                    generator_model = self.generators_registry[generator]["model"]
+                    generator_config = self.generators_registry[generator]["config"]
+                    generator_args_combinations = self.generators_registry[generator]["args"]
+                    for connection_name in generator_config.connections:
+                        connection = self.connections_registry[connection_name]
+                        
+                        for generator_args in generator_args_combinations:
+                            for record in datasets[dataset_name]:
                                 self.logger.debug(f"Submitting evaluation task for record with generator: {generator}, connection: {connection_name} and args: {generator_args}")
                                 future = executor.submit(
-                                    self._evaluate_record,
+                                    self._generate_record,
                                     record=record,
                                     generator_name=generator,
                                     generator_model=generator_model,
@@ -138,6 +206,7 @@ class LocalModelEvaluator(ModelEvaluator):
                 try:
                     result = future.result()
                     self.logger.debug(f"Evaluation result: {result}")
+                    self._save_generation_result(result)
                     progress_bar.update(1)
                 except Exception as e:
                     self.logger.error(f"Error during evaluation: {str(e)}")
