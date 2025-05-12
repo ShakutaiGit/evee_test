@@ -9,7 +9,6 @@ import yaml
 from dotenv import load_dotenv
 
 from model_evaluation_framework.base_generator import BaseGenerator
-from model_evaluation_framework.connection import Connection
 from model_evaluation_framework.logger import setup_logger
 from model_evaluation_framework.base_metric import BaseMetric
 from .config import Config
@@ -42,9 +41,9 @@ class ModelEvaluator(ABC):
             
         # register connections
         self.connections_registry = {}
-        self.logger.info("Registering connections")
+        self.logger.info("Initializing model evaluator with connections")
         for connection in self.config.experiment.connections:
-            self._register_connection(connection)
+            self.connections_registry[connection.name] = connection
             
         # register metrics
         self.metrics_registry = {}
@@ -80,25 +79,6 @@ class ModelEvaluator(ABC):
             error_msg = f"Failed to register metric {metric_dict['name'] if 'name' in metric_dict else 'unknown'}: {str(e)}"
             self.logger.error(error_msg)
             raise
-
-    def _register_connection(self, connection: Dict) -> Connection:
-        """Register a connection by key.
-
-        Args:
-            connection_key: Key to access the connection in the configuration
-
-        Returns:
-            Connection object
-        """
-        self.connections_registry[connection.name] = Connection(
-            name=connection.name, 
-            connection_type=connection.connection_type, 
-            endpoint=connection.endpoint, 
-            api_key=connection.api_key, 
-            deployment=connection.deployment, 
-            api_version=connection.api_version)
-        
-        return self.connections_registry[connection.name]
 
     def _load_config(self, config_path: str) -> Config:
         """Load configuration from YAML file.

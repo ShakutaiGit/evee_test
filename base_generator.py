@@ -3,7 +3,6 @@ from typing import Any, Dict
 
 from dotenv import load_dotenv
 
-from model_evaluation_framework.connection import Connection
 from model_evaluation_framework.logger import setup_logger
 
 
@@ -19,9 +18,9 @@ class BaseGenerator(ABC):
         self.logger = setup_logger(self.__class__.__module__)
     
     @abstractmethod
-    def generate(self, input: Dict[str, Any], connection: Connection, **kwargs) -> Dict[str, Any]:
+    def generate(self, input: Dict[str, Any], connections_registry: Dict[str, Any], **kwargs) -> Dict[str, Any]:
         """
-        An abstract method for generating data based on input, connection and additional hyper-parameters.
+        An abstract method for generating data based on input and additional hyper-parameters.
         
 
         Returns:

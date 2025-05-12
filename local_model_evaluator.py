@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 from model_evaluation_framework.generation_output import GenerationOutput
 from model_evaluation_framework.evaluation_output import EvaluationOutput
-from model_evaluation_framework.model_evaluator import ModelEvaluator, Connection
+from model_evaluation_framework.model_evaluator import ModelEvaluator
 import pandas as pd
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -56,48 +56,43 @@ class LocalModelEvaluator(ModelEvaluator):
             self.logger.error(error_msg)
             raise
 
-    def _generate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, connection_name: str, connection: Connection, **kwargs) -> Dict[str, Any]:
-        """Evaluate a single record using the specified generator and connection.
+    def _generate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, **kwargs) -> Dict[str, Any]:
+        """Evaluate a single record using the specified generator and args combination.
 
         Args:
             record: Record to evaluate
             generator_name: Name of the generator to use
             generator_model: Generator model to use for evaluation (object)
-            connection_name: Name of the connection to use
-            connection: Connection object to use for evaluation
             kwargs: Additional arguments for the generator model
         Returns:
             Evaluation result for the record
         """
         try:
-            generator_output = generator_model.generate(input=record, connection=connection, **kwargs)
+            generator_output = generator_model.generate(input=record, connections_registry=self.connections_registry, **kwargs)
             self.logger.debug(f"Generated output: {generator_output}")
         except Exception as e:
-            self.logger.error(f"Generation failed for {generator_name} with connection {connection_name}: {str(e)}")
+            self.logger.error(f"Generation failed for {generator_name} with args {kwargs}: {str(e)}")
             raise
         
         return GenerationOutput(
             generator_output=generator_output,
             generator_name=generator_name,
-            connection_name=connection_name,
             record=record,
             args=kwargs)
     
-    def _evaluate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, connection_name: str, connection: Connection, **kwargs) -> EvaluationOutput:
+    def _evaluate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, **kwargs) -> EvaluationOutput:
         """Generate output for a record and compute its metrics.
 
         Args:
             record: Record to evaluate
             generator_name: Name of the generator to use
             generator_model: Generator model to use for evaluation (object)
-            connection_name: Name of the connection to use
-            connection: Connection object to use for evaluation
             kwargs: Additional arguments for the generator model
             
         Returns:
             EvaluationOutput containing generation output and computed metrics
         """
-        generation_output = self._generate_record(record, generator_name, generator_model, connection_name, connection, **kwargs)
+        generation_output = self._generate_record(record, generator_name, generator_model, **kwargs)
         metrics = self._compute_metrics(generation_output)
         
         return EvaluationOutput(
@@ -123,20 +118,20 @@ class LocalModelEvaluator(ModelEvaluator):
         
         return experiment_dir
 
-    def _generate_unique_run_id(self, generator_name: str, connection_name: str, args: Dict[str, Any]) -> str:
+    def _generate_unique_run_id(self, experiment_name: str, generator_name: str, args: Dict[str, Any]) -> str:
         """Generate a unique run ID for the evaluation.
 
         Returns:
             Unique run ID
         """
+        
+        encoded_experiment_name = self._encode_experiment_name(experiment_name)
+        
         # args are a dictionary key (string) and array of values, flatten them into a single string
         # e.g. {"arg1": ["value1"], "arg2": ["value2a", "value2b"]} -> "arg1_value1_arg2_value2a_value2b"
         flat_args = "_".join([f"{key}_{str(value) if not isinstance(value, (list, tuple)) else '_'.join(map(str, value))}" for key, value in args.items()])
         
-        # hash the args to ensure we don't exceed the filename length limit
-        hashed_args = hash(flat_args)
-
-        return f"gen_{generator_name}_con_{connection_name}_{hashed_args}"
+        return f"exp_{encoded_experiment_name}_gen_{generator_name}_args_{flat_args}"
     
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.
@@ -156,8 +151,8 @@ class LocalModelEvaluator(ModelEvaluator):
             evaluation_output: Evaluation output object containing the generation result and metrics
         """
         unique_run_id = self._generate_unique_run_id(
+            experiment_name=self.config.experiment.name,
             generator_name=evaluation_output.generation.generator_name,
-            connection_name=evaluation_output.generation.connection_name,
             args=evaluation_output.generation.args
         )
         
@@ -228,7 +223,6 @@ class LocalModelEvaluator(ModelEvaluator):
         
         # Calculate total number of tasks for progress bar
         total_tasks = sum(len(datasets[dataset_name]) for dataset_name in datasets) * \
-            sum(len(generator.connections) for generator in self.config.experiment.generators) * \
             sum(len(self.generators_registry[generator]["args"]) for generator in self.generators_registry)
         
         # Create progress bar
@@ -243,27 +237,22 @@ class LocalModelEvaluator(ModelEvaluator):
             for dataset_name in datasets:
                 self.logger.debug(f"Processing dataset: {dataset_name}")
                 
-                # Submit a task to the executor for every combination of generator, connection, and record in the dataset
+                # Submit a task to the executor for every combination of generator and record in the dataset
                 for generator in self.generators_registry.keys():
                     generator_model = self.generators_registry[generator]["model"]
-                    generator_config = self.generators_registry[generator]["config"]
                     generator_args_combinations = self.generators_registry[generator]["args"]
-                    for connection_name in generator_config.connections:
-                        connection = self.connections_registry[connection_name]
-                        
-                        for generator_args in generator_args_combinations:
-                            for record in datasets[dataset_name]:
-                                self.logger.debug(f"Submitting evaluation task for record with generator: {generator}, connection: {connection_name} and args: {generator_args}")
-                                future = executor.submit(
-                                    self._evaluate_record,
-                                    record=record,
-                                    generator_name=generator,
-                                    generator_model=generator_model,
-                                    connection_name=connection_name,
-                                    connection=connection,
-                                    **generator_args
-                                )
-                                all_futures.append(future)
+
+                    for generator_args in generator_args_combinations:
+                        for record in datasets[dataset_name]:
+                            self.logger.debug(f"Submitting evaluation task for record with generator: {generator}, and args: {generator_args}")
+                            future = executor.submit(
+                                self._evaluate_record,
+                                record=record,
+                                generator_name=generator,
+                                generator_model=generator_model,
+                                **generator_args
+                            )
+                            all_futures.append(future)
 
             # Wait for all futures to complete with progress bar
         for future in as_completed(all_futures):
