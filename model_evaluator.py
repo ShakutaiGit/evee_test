@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from model_evaluation_framework.base_generator import BaseGenerator
 from model_evaluation_framework.connection import Connection
 from model_evaluation_framework.logger import setup_logger
+from model_evaluation_framework.base_metric import BaseMetric
 from .config import Config
 from itertools import product
 
@@ -44,6 +45,41 @@ class ModelEvaluator(ABC):
         self.logger.info("Registering connections")
         for connection in self.config.experiment.connections:
             self._register_connection(connection)
+            
+        # register metrics
+        self.metrics_registry = {}
+        self.logger.info("Registering metrics")
+        for metric in self.config.experiment.metrics:
+            self._register_metric(metric)
+
+    def _register_metric(self, metric: Dict) -> None:
+        """Register a metric from configuration.
+
+        Args:
+            metric: Metric configuration dictionary
+        """
+        try:
+            metric_dict = metric.to_dict()
+            metric_name = metric_dict['name']
+            self.logger.debug(f"Registering metric: {metric_name}")
+
+            if self.metrics_registry.get(metric_name):
+                raise ValueError(f"Metric {metric_name} is already registered. Each metric must have a unique name.")
+            
+            # Replace connection name with actual Connection
+            if metric_dict.get('connection'):
+                connection = self.connections_registry.get(metric_dict['connection'])
+                metric_dict["connection"] = connection
+
+            metric_instance = self._load_metric(metric_dict)
+            
+            # Add metric to registry
+            self.metrics_registry[metric_name] = metric_instance
+            self.logger.debug(f"Metric {metric_name} registered successfully")
+        except Exception as e:
+            error_msg = f"Failed to register metric {metric_dict['name'] if 'name' in metric_dict else 'unknown'}: {str(e)}"
+            self.logger.error(error_msg)
+            raise
 
     def _register_connection(self, connection: Dict) -> Connection:
         """Register a connection by key.
@@ -137,7 +173,42 @@ class ModelEvaluator(ABC):
             error_msg = f"Failed to load generator from {generator.entry_point}: {str(e)}"
             self.logger.error(error_msg)
             raise ImportError(error_msg)
-        
+
+    def _load_metric(self, metric_config: Dict) -> BaseMetric:
+        """Load a custom metric by configuration.
+
+        Args:
+            metric_config: Metric Config
+            
+        Returns:
+            Initialized metric instance
+            
+        Raises:
+            ValueError: If entry_point is missing
+            ImportError: If module or class cannot be imported
+        """
+        if 'entry_point' not in metric_config:
+            raise ValueError(f"Metric {metric_config['name']} requires 'entry_point' configuration")
+
+        try:
+            # Load custom metric class from entry_point
+            module_parts = metric_config['entry_point'].split('.')
+            class_name = module_parts[-1]
+            module_path = '.'.join(module_parts[:-1])
+            
+            module = importlib.import_module(module_path)
+            metric_class = getattr(module, class_name)
+            
+            if not issubclass(metric_class, BaseMetric):
+                raise ValueError(
+                    f"Metric class {class_name} must inherit from BaseMetric"
+                )
+            
+            return metric_class(metric_config)
+            
+        except (ImportError, AttributeError) as e:
+            raise ImportError(f"Failed to load metric {metric_config['name']}: {str(e)}")
+
     def _generate_args_combinations(self, generator_config: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Generate all combinations of arguments for the generator.
 

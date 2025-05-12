@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 from model_evaluation_framework.generation_output import GenerationOutput
+from model_evaluation_framework.evaluation_output import EvaluationOutput
 from model_evaluation_framework.model_evaluator import ModelEvaluator, Connection
 import pandas as pd
 import json
@@ -81,20 +83,60 @@ class LocalModelEvaluator(ModelEvaluator):
             record=record,
             args=kwargs)
     
-    def _generate_unique_run_id(self, experiment_name: str, generator_name: str, connection_name: str, args: Dict[str, Any]) -> str:
+    def _evaluate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, connection_name: str, connection: Connection, **kwargs) -> EvaluationOutput:
+        """Generate output for a record and compute its metrics.
+
+        Args:
+            record: Record to evaluate
+            generator_name: Name of the generator to use
+            generator_model: Generator model to use for evaluation (object)
+            connection_name: Name of the connection to use
+            connection: Connection object to use for evaluation
+            kwargs: Additional arguments for the generator model
+            
+        Returns:
+            EvaluationOutput containing generation output and computed metrics
+        """
+        generation_output = self._generate_record(record, generator_name, generator_model, connection_name, connection, **kwargs)
+        metrics = self._compute_metrics(generation_output)
+        
+        return EvaluationOutput(
+            generation=generation_output,
+            metrics=metrics
+        )
+    
+    def _create_experiment_dir(self) -> str:
+        """Create and return the experiment directory name with version and timestamp.
+        
+        Returns:
+            Directory name for this experiment run
+        """
+        encoded_experiment_name = self._encode_experiment_name(self.config.experiment.name)
+        version = self.config.experiment.version
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        experiment_dir = f"exp_{encoded_experiment_name}_v{version}_{timestamp}"
+        
+        # Create the experiment directory
+        current_dir = Path(__file__).parent.parent.parent
+        output_path = current_dir / self.config.experiment.output_path / experiment_dir
+        output_path.mkdir(parents=True, exist_ok=True)
+        
+        return experiment_dir
+
+    def _generate_unique_run_id(self, generator_name: str, connection_name: str, args: Dict[str, Any]) -> str:
         """Generate a unique run ID for the evaluation.
 
         Returns:
             Unique run ID
         """
-        
-        encoded_experiment_name = self._encode_experiment_name(experiment_name)
-        
         # args are a dictionary key (string) and array of values, flatten them into a single string
         # e.g. {"arg1": ["value1"], "arg2": ["value2a", "value2b"]} -> "arg1_value1_arg2_value2a_value2b"
         flat_args = "_".join([f"{key}_{str(value) if not isinstance(value, (list, tuple)) else '_'.join(map(str, value))}" for key, value in args.items()])
         
-        return f"exp_{encoded_experiment_name}_gen_{generator_name}_con_{connection_name}_args_{flat_args}"
+        # hash the args to ensure we don't exceed the filename length limit
+        hashed_args = hash(flat_args)
+
+        return f"gen_{generator_name}_con_{connection_name}_{hashed_args}"
     
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.
@@ -107,50 +149,72 @@ class LocalModelEvaluator(ModelEvaluator):
         # Replace spaces with underscores and remove special characters
         return re.sub(r'[/\\:*?"<>|\s]', '_', experiment_name.lower())
     
-    def _save_generation_result(self, result: GenerationOutput) -> None:
-        """Save the generation result to a file.
+    def _save_evaluation_result(self, evaluation_output: EvaluationOutput) -> None:
+        """Save the evaluation results to a file.
 
         Args:
-            result: Generation output object containing the result
+            evaluation_output: Evaluation output object containing the generation result and metrics
         """
         unique_run_id = self._generate_unique_run_id(
-            experiment_name=self.config.experiment.name,
-            generator_name=result.generator_name,
-            connection_name=result.connection_name,
-            args=result.args
+            generator_name=evaluation_output.generation.generator_name,
+            connection_name=evaluation_output.generation.connection_name,
+            args=evaluation_output.generation.args
         )
         
-        # Get path to output file relative to this python class
+        # Get path to output directory relative to this python class
         current_dir = Path(__file__).parent.parent.parent
-        output_path = current_dir / self.config.experiment.output_path / f"{unique_run_id}.jsonl"
+        experiment_dir = self._current_experiment_dir
+        output_path = current_dir / self.config.experiment.output_path / experiment_dir / f"{unique_run_id}.jsonl"
         
-        # ensure the output directory exists, create it if not
+        # ensure the output directory exists
         self.logger.debug(f"Output path: {output_path}")
-        output_dir = output_path.parent
-        if not output_dir.exists():
-            output_dir.mkdir(parents=True, exist_ok=True)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
         
         # Save the result to a file
         try:
             with open(output_path, "a") as f:
-                f.write(json.dumps(result.to_dict()) + "\n")
-            self.logger.debug(f"Successfully saved generation result to {output_path}")
+                output_dict = evaluation_output.to_dict()
+                f.write(json.dumps(output_dict) + "\n")
+            self.logger.debug(f"Successfully saved evaluation result to {output_path}")
         except Exception as e:
             error_msg = f"Failed to save generation result: {str(e)}"
             self.logger.error(error_msg)
             raise
 
-    def evaluate(self, **kwargs: Any) -> Dict[str, Any]:
-        """Evaluate models on datasets using registered generators.
-
+    def _compute_metrics(self, generation_output: GenerationOutput) -> Dict[str, Dict[str, Any]]:
+        """Compute all registered metrics for a generation output.
+        
         Args:
-            **kwargs: Additional evaluation parameters
-
+            generation_output: The generation output to compute metrics for
+            
+        Returns:
+            Dictionary of metric results {'metric_name': {'score': value, ...}}
+        """
+        self.logger.debug(f"Computing metrics for generation output: {generation_output.to_dict()}")
+            
+        metric_results = {}
+        
+        for metric_name, metric in self.metrics_registry.items():
+            try:
+                self.logger.debug(f"Computing metric: {metric_name}")
+                result = metric.compute(generation_output)
+                metric_results[metric_name] = result
+            except Exception as e:
+                metric_results[metric_name] = None
+                self.logger.error(f"Failed to compute metric {metric_name} for generation output: {generation_output.to_dict()}: {str(e)}")
+                
+        return metric_results
+        
+    def evaluate(self) -> Dict:
+        """Evaluate all records using registered generators and connections.
+        
         Returns:
             Dictionary containing evaluation results
         """
-        self.logger.info("Starting model evaluation")
-
+        # Create experiment directory for this evaluation run
+        self._current_experiment_dir = self._create_experiment_dir()
+        self.logger.info(f"Created experiment directory: {self._current_experiment_dir}")
+        
         # Initialize list to store all futures
         all_futures = []
         
@@ -191,7 +255,7 @@ class LocalModelEvaluator(ModelEvaluator):
                             for record in datasets[dataset_name]:
                                 self.logger.debug(f"Submitting evaluation task for record with generator: {generator}, connection: {connection_name} and args: {generator_args}")
                                 future = executor.submit(
-                                    self._generate_record,
+                                    self._evaluate_record,
                                     record=record,
                                     generator_name=generator,
                                     generator_model=generator_model,
@@ -202,15 +266,15 @@ class LocalModelEvaluator(ModelEvaluator):
                                 all_futures.append(future)
 
             # Wait for all futures to complete with progress bar
-            for future in as_completed(all_futures):
-                try:
-                    result = future.result()
-                    self.logger.debug(f"Evaluation result: {result}")
-                    self._save_generation_result(result)
-                    progress_bar.update(1)
-                except Exception as e:
-                    self.logger.error(f"Error during evaluation: {str(e)}")
-                    progress_bar.update(1)
+        for future in as_completed(all_futures):
+            try:
+                evaluation_output = future.result()
+                self.logger.debug(f"Evaluation result: {evaluation_output}")
+                self._save_evaluation_result(evaluation_output)
+            except Exception as e:
+                self.logger.error(f"Error during evaluation: {str(e)}")
+            finally:
+                progress_bar.update(1)
 
         progress_bar.close()
         
