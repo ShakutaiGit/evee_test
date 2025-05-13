@@ -1,0 +1,48 @@
+{
+	"name": "sectra-impression-generator",
+	"build": {
+		"dockerfile": "Dockerfile"
+	},
+
+	// 👇 Features to add to the Dev Container. More info: https://containers.dev/implementors/features.
+	// "features": {},
+
+	// 👇 Use 'forwardPorts' to make a list of ports inside the container available locally.
+	// "forwardPorts": [],
+
+	// 👇 Use 'postCreateCommand' to run commands after the container is created.
+	"postCreateCommand": "poetry config virtualenvs.in-project true && poetry install",
+
+	// 👇 Configure tool-specific properties.
+	"customizations": {
+        "vscode": {
+            "extensions":[
+				"ms-python.python",
+				"njpwerner.autodocstring",
+				"ms-toolsai.vscode-ai-remote",
+				"ms-vscode-remote.remote-containers",
+				"ms-vscode-remote.vscode-remote-extensionpack",
+				"ms-azuretools.vscode-bicep",
+				"saoudrizwan.claude-dev",
+				"ms-toolsai.datawrangler",
+				"eamodio.gitlens",
+				"ms-toolsai.jupyter",
+				"bierner.markdown-mermaid",
+				"Appler.pretty-json-preview",
+				"ms-toolsai.prompty",
+				"ms-python.debugpy",
+				"charliermarsh.ruff",
+				"streetsidesoftware.code-spell-checker"
+			]
+            }
+		},
+		"features": {
+			"ghcr.io/devcontainers/features/azure-cli:1": {},
+			"ghcr.io/devcontainers/features/terraform:1": {},
+			"ghcr.io/rchaganti/vsc-devcontainer-features/azurebicep:1": {},
+			"ghcr.io/devcontainers-extra/features/pipx-package:1": {}
+		}
+
+	// 👇 Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
+	// "remoteUser": "root"
+}
