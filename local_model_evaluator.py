@@ -255,15 +255,15 @@ class LocalModelEvaluator(ModelEvaluator):
                             all_futures.append(future)
 
             # Wait for all futures to complete with progress bar
-        for future in as_completed(all_futures):
-            try:
-                evaluation_output = future.result()
-                self.logger.debug(f"Evaluation result: {evaluation_output}")
-                self._save_evaluation_result(evaluation_output)
-            except Exception as e:
-                self.logger.error(f"Error during evaluation: {str(e)}")
-            finally:
-                progress_bar.update(1)
+            for future in as_completed(all_futures):
+                try:
+                    evaluation_output = future.result()
+                    self.logger.debug(f"Evaluation result: {evaluation_output}")
+                    self._save_evaluation_result(evaluation_output)
+                except Exception as e:
+                    self.logger.error(f"Error during evaluation: {str(e)}")
+                finally:
+                    progress_bar.update(1)
 
         progress_bar.close()
         

@@ -18,28 +18,16 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 super().__init__(config)
 
                 # Validate config values
-                missing_init_params = _get_missing_config_params(
-                    inspect.signature(cls.__init__), config
-                )
+                missing_init_params = self._get_missing_config_params(inspect.signature(cls.__init__), config)
                 if missing_init_params:
-                    raise ValueError(
-                        f"Missing init parameters for '{config['name']}' metric: {', '.join(missing_init_params)}"
-                    )
+                    raise ValueError(f"Missing required init parameters for metric '{config['name']}': {', '.join(missing_init_params)}. Please review your config file.")
 
                 # Validate config mapping
-                missing_mapping_fields = _get_missing_config_params(
-                    inspect.signature(cls.compute), config["mapping"]
-                )
+                missing_mapping_fields = self._get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
                 if missing_mapping_fields:
-                    raise ValueError(
-                        f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}"
-                    )
+                    raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
 
-                self.inner = cls(
-                    **_get_parameters_from_config(
-                        inspect.signature(cls.__init__), config
-                    )
-                )
+                self.inner = cls(**self._get_parameters_from_config(inspect.signature(cls.__init__), config))
 
             def compute(self, generation_output: Dict) -> Dict[str, Any]:
                 """Compute metric for generation output.
@@ -53,6 +41,41 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 # Get mapped fields and compute metric
                 fields = self._get_mapped_fields(generation_output)
                 return self.inner.compute(**fields)
+
+            def _get_missing_config_params(self, signature: inspect.Signature, config: Dict) -> set:
+                """
+                Returns set of required parameters that are missing from the config.
+                Parameters with default values and **kwargs are ignored.
+
+                Args:
+                    signature: Function signature to check against
+                    config: Config
+                """
+                required_params = [
+                    param
+                    for param, info in signature.parameters.items()
+                    if param not in ["self", "return"]
+                    and info.default
+                    == inspect.Parameter.empty  # skip parameters with default values
+                    and info.kind != inspect.Parameter.VAR_KEYWORD  # skip **kwargs
+                ]
+
+                config_params = set(config.keys())
+                return set(required_params) - config_params
+
+            def _get_parameters_from_config(self, signature: inspect.Signature, config: Dict) -> dict:
+                """
+                Returns dictionary of parameters that exist in both function signature and config.
+
+                Args:
+                    signature: Function signature to check against
+                    config: Config
+                """
+                config_params = set(config.keys())
+                method_params = set(signature.parameters.keys())
+
+                params = config_params.intersection(method_params)
+                return {param: config[param] for param in params}
 
         MetricWrapper.__name__ = cls.__name__
         MetricWrapper.__doc__ = cls.__doc__
@@ -116,40 +139,3 @@ class BaseMetric(ABC):
             raise KeyError(
                 f"Field '{missing_field}' mapped in config but not found in either generator_output or record"
             )
-
-
-def _get_missing_config_params(signature: inspect.Signature, config: Dict) -> set:
-    """
-    Returns set of required parameters that are missing from the config.
-    Parameters with default values and **kwargs are ignored.
-
-    Args:
-        signature: Function signature to check against
-        config: Config
-    """
-    required_params = [
-        param
-        for param, info in signature.parameters.items()
-        if param not in ["self", "return"]
-        and info.default
-        == inspect.Parameter.empty  # skip parameters with default values
-        and info.kind != inspect.Parameter.VAR_KEYWORD  # skip **kwargs
-    ]
-
-    config_params = set(config.keys())
-    return set(required_params) - config_params
-
-
-def _get_parameters_from_config(signature: inspect.Signature, config: Dict) -> dict:
-    """
-    Returns dictionary of parameters that exist in both function signature and config.
-
-    Args:
-        signature: Function signature to check against
-        config: Config
-    """
-    config_params = set(config.keys())
-    method_params = set(signature.parameters.keys())
-
-    params = config_params.intersection(method_params)
-    return {param: config[param] for param in params}

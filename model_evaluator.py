@@ -65,10 +65,13 @@ class ModelEvaluator(ABC):
             if self.metrics_registry.get(metric_name):
                 raise ValueError(f"Metric {metric_name} is already registered. Each metric must have a unique name.")
             
-            # Replace connection name with actual Connection
-            if metric_dict.get('connection'):
-                connection = self.connections_registry.get(metric_dict['connection'])
-                metric_dict["connection"] = connection
+            # Replace the connections section in the metric config with connection objects
+            if metric_dict.get("connections"):
+                for key, value in metric_dict["connections"].items():
+                    connection = self.connections_registry.get(value)
+                    metric_dict[key] = connection
+
+                del metric_dict["connections"]
 
             metric_instance = self._load_metric(metric_dict)
             
