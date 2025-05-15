@@ -2,13 +2,12 @@
 Centralized logging configuration for the model evaluation framework.
 """
 import logging
-import sys
 import os
 from pathlib import Path
 from rich.logging import RichHandler
 
 
-def setup_logger(logger_name='model_evaluation') -> logging.Logger:
+def setup_logger(logger_name='model_evaluation', logs_path:str="logs") -> logging.Logger:
     """
     Set up and configure the logger for the model evaluation framework.
     
@@ -31,7 +30,7 @@ def setup_logger(logger_name='model_evaluation') -> logging.Logger:
     console_handler.setLevel(log_level)
     
     # File handler
-    log_dir = Path('logs')
+    log_dir = Path(os.environ.get("LOG_PATH", logs_path))
     log_dir.mkdir(exist_ok=True)
     file_handler = logging.FileHandler(log_dir / f'{logger_name}.log')
     file_handler.setLevel(log_level)
