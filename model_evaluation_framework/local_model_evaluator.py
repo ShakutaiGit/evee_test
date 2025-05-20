@@ -10,6 +10,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm.rich import tqdm
 import re
+import os
 
 
 class LocalModelEvaluator(ModelEvaluator):
@@ -25,11 +26,9 @@ class LocalModelEvaluator(ModelEvaluator):
             Loaded dataset
         """
         
-        self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type}")
-        # Get path to dataset file relative to this python class
-        current_dir = Path(__file__).parent.parent.parent
+        current_dir = Path(os.getcwd())
         dataset_path = current_dir / dataset_config.path
-        self.logger.debug(f"Dataset path: {dataset_path}")
+        self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
         
         # load the dataset based on its type
         try:
@@ -112,7 +111,7 @@ class LocalModelEvaluator(ModelEvaluator):
         experiment_dir = f"exp_{encoded_experiment_name}_v{version}_{timestamp}"
         
         # Create the experiment directory
-        current_dir = Path(__file__).parent.parent.parent
+        current_dir = Path(os.getcwd())
         output_path = current_dir / self.config.experiment.output_path / experiment_dir
         output_path.mkdir(parents=True, exist_ok=True)
         
@@ -157,9 +156,8 @@ class LocalModelEvaluator(ModelEvaluator):
         )
         
         # Get path to output directory relative to this python class
-        current_dir = Path(__file__).parent.parent.parent
-        experiment_dir = self._current_experiment_dir
-        output_path = current_dir / self.config.experiment.output_path / experiment_dir / f"{unique_run_id}.jsonl"
+        current_dir = Path(os.getcwd())
+        output_path = current_dir / self.config.experiment.output_path / self._current_experiment_dir / f"{unique_run_id}.jsonl"
         
         # ensure the output directory exists
         self.logger.debug(f"Output path: {output_path}")

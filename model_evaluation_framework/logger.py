@@ -31,7 +31,7 @@ def setup_logger(logger_name='model_evaluation', logs_path:str="logs") -> loggin
     
     # File handler
     log_dir = Path(os.environ.get("LOG_PATH", logs_path))
-    log_dir.mkdir(exist_ok=True)
+    log_dir.mkdir(exist_ok=True, parents=True) 
     file_handler = logging.FileHandler(log_dir / f'{logger_name}.log')
     file_handler.setLevel(log_level)
     

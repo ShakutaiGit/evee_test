@@ -1,0 +1,125 @@
+# Default configuration for model evaluation
+experiment:
+  name: "Stanford Question Answering Dataset (SQuAD) Evaluation"
+  version: "1.0"
+  description: "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
+  output_path: "experiment/output"
+  # max_workers: 1
+
+  generators:
+    - name: "baseline"
+      version: 1
+      entry_point: "src.example.generators.baseline.v1.baseline.BaseLineQuestionWithContextAnswerGenerator"
+      args:
+        - temperature: [1]
+        - max_tokens: [4000]
+        - chat_connection: ["gpt-4.1-mini"]
+    - name: "few_shot"
+      version: 1
+      entry_point: "src.example.generators.few_shot.v1.few_shot.FewShotQuestionWithContextAnswerGenerator"
+      args:
+        - temperature: [1]
+        - max_tokens: [4000]
+        - chat_connection: ["gpt-4.1-mini"]
+        - prompt_templates: ["single_shot","few_shot"]
+    - name: "reviewer"
+      version: 1
+      entry_point: "src.example.generators.reviewer.v1.reviewer.QuestionWithContextAnswerUsingReviewer"
+      args:
+        - temperature: [1]
+        - max_tokens: [4000]
+        - chat_connection: ["gpt-4.1-mini"]
+
+  datasets:
+    - name: "SQuAD-sample"
+      type: "jsonl"
+      path: "experiment/data/sample_dataset.jsonl"
+    # - name: "SQuAD-full"
+    #   type: "jsonl"
+    #   path: "example/experiment/data/full_dataset.jsonl"
+
+  metrics:
+    - name: "F1 Score"
+      entry_point: "src.example.metrics.f1score_metric.F1ScoreMetric"
+      threshold: 0.5
+      mapping:
+        response: "answer"
+        ground_truth: "ground_truth"
+
+    - name: "Rouge"
+      entry_point: "src.example.metrics.rouge_metric.RougeMetric"
+      rouge_type: "ROUGE_L"
+      mapping:
+        response: "answer"
+        ground_truth: "ground_truth"
+
+    - name: "Groundedness Pro"
+      entry_point: "src.example.metrics.groundedness_pro_metric.GroundednessProMetric"
+      connections: 
+        azure_ai_project: "azure_ai_project"
+      mapping:
+        query: "question"
+        response: "answer"
+        context: "context"
+
+  connections:
+    - name: "azure_ai_project"
+      subscription_id: "${AZURE_SUBSCRIPTION_ID}"
+      resource_group_name: "${AZURE_RESOURCE_GROUP_NAME}"
+      project_name: "${AZURE_AI_PROJECT_NAME}"
+
+    - name: "gpt-4.1-mini"
+      connection_type: "azure_openai"
+      deployment: "gpt-4.1-mini"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "gpt-4.1"
+      connection_type: "azure_openai"
+      deployment: "gpt-4.1"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "gpt-4.1-nano"
+      connection_type: "azure_openai"
+      deployment: "gpt-4.1-nano"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "o1"
+      connection_type: "azure_openai"
+      deployment: "o1"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "o3-mini"
+      connection_type: "azure_openai"
+      deployment: "o3-mini"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "o4-mini"
+      connection_type: "azure_openai"
+      deployment: "o4-mini"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+  
+    - name: "text-embedding-3-large"
+      connection_type: "azure_openai"
+      deployment: "text-embedding-3-large"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "text-embedding-3-small"
+      connection_type: "azure_openai"
+      deployment: "text-embedding-3-small"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
