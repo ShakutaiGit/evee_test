@@ -1,0 +1,97 @@
+"""MLflow logging functionality for the model evaluation framework with Azure ML backend."""
+
+import inspect
+import os
+import uuid
+from pathlib import PosixPath
+from typing import Dict
+import importlib
+
+import mlflow
+from azureml.core import Workspace
+
+from model_evaluation_framework.base_metric import BaseMetric
+from model_evaluation_framework.logger import setup_logger
+from model_evaluation_framework.results_analyzer import AnalyzedResults, ResultsAnalyzer
+
+
+class MLflowLogger:
+    """Handles all MLflow communication for metrics logging."""
+
+    def __init__(self, experiment_name: str, metrics_registry: Dict[str, BaseMetric]):
+        """Initialize MLflow logger with Azure ML backend.
+
+        Args:
+            experiment_name: Name of the experiment to create
+            metrics_registry: Registry mapping metric names to metric instances
+        """
+        self.metrics_registry = metrics_registry
+        self.results_analyzer = ResultsAnalyzer(metrics_registry)
+        self.logger = setup_logger(self.__class__.__module__)
+        self._setup_tracking()
+        self._setup_experiment(experiment_name)
+
+        # Shared ID to link all evaluations in this run
+        self.run_id = uuid.uuid4().hex[:8]
+
+    def _setup_tracking(self) -> None:
+        """Configure MLflow to use Azure ML tracking."""
+        env_vars = {
+            "AZURE_SUBSCRIPTION_ID": os.environ.get("AZURE_SUBSCRIPTION_ID"),
+            "AZURE_RESOURCE_GROUP_NAME": os.environ.get("AZURE_RESOURCE_GROUP_NAME"),
+            "AZURE_ML_WORKSPACE_NAME": os.environ.get("AZURE_ML_WORKSPACE_NAME"),
+        }
+
+        missing_vars = [key for key, value in env_vars.items() if not value]
+        if missing_vars:
+            raise RuntimeError(f"Missing required environment variables: {', '.join(missing_vars)}")
+
+        try:
+            ws = Workspace(
+                subscription_id=env_vars["AZURE_SUBSCRIPTION_ID"],
+                resource_group=env_vars["AZURE_RESOURCE_GROUP_NAME"],
+                workspace_name=env_vars["AZURE_ML_WORKSPACE_NAME"],
+            )
+            # Configure MLflow to use Azure ML tracking
+            mlflow.set_tracking_uri(ws.get_mlflow_tracking_uri())
+            self.logger.info("Successfully configured MLflow tracking with Azure ML")
+        except Exception as e:
+            self.logger.error(f"Failed to setup MLflow tracking: {str(e)}")
+            raise
+
+    def _setup_experiment(self, experiment_name: str) -> None:
+        """Create or get an experiment.
+
+        Args:
+            experiment_name: Name of the experiment to create
+        """
+        try:
+            experiment = mlflow.get_experiment_by_name(experiment_name)
+            if experiment is None:
+                self.experiment_id = mlflow.create_experiment(experiment_name)
+            else:
+                self.experiment_id = experiment.experiment_id
+            mlflow.set_experiment(experiment_name)
+            self.logger.info(f"Using AML experiment: {experiment_name}")
+        except Exception as e:
+            self.logger.error(f"Failed to create/get experiment in AML: {str(e)}")
+            raise
+
+    def log_results(self, results: AnalyzedResults, results_path) -> None:
+        """Log results to MLflow.
+
+        Args:
+            results_path: Path to the results file to log
+
+        Raises:
+            Exception: If there's an error logging the results
+        """
+        try:
+            with mlflow.start_run(run_name=f"{results_path.stem}_{self.run_id}"):
+                mlflow.log_artifact(results_path)
+                mlflow.set_tags(results.tags)
+                mlflow.log_metrics(results.aggregated_metrics)
+                self.logger.info(f"Successfully logged results to AML: {results_path}")
+        except Exception as e:
+            self.logger.error(f"Failed to log results path '{results_path}' to AML : {str(e)}")
+            raise

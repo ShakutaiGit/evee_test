@@ -1,20 +1,29 @@
-from dataclasses import dataclass
+import hashlib
+import json
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
-from model_evaluation_framework.generation_output import GenerationOutput
-from model_evaluation_framework.evaluation_output import EvaluationOutput
-from model_evaluation_framework.model_evaluator import ModelEvaluator
+
+from model_evaluation_framework.results_analyzer import ResultsAnalyzer
 import pandas as pd
-import json
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm.rich import tqdm
-import re
-import os
+
+from model_evaluation_framework.evaluation_output import EvaluationOutput
+from model_evaluation_framework.generation_output import GenerationOutput
+from model_evaluation_framework.metrics_logger import MetricsLogger
+from model_evaluation_framework.model_evaluator import ModelEvaluator
 
 
 class LocalModelEvaluator(ModelEvaluator):
     """Model evaluator for local model evaluation."""
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._current_dir = Path(os.getcwd())
+        self._current_experiment_dir = self._create_experiment_dir()
 
     def _load_dataset(self, dataset_config) -> List[Dict]:
         """Load dataset by key from the configuration.
@@ -26,8 +35,8 @@ class LocalModelEvaluator(ModelEvaluator):
             Loaded dataset
         """
         
-        current_dir = Path(os.getcwd())
-        dataset_path = current_dir / dataset_config.path
+        
+        dataset_path = self._current_dir / dataset_config.path
         self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
         
         # load the dataset based on its type
@@ -107,30 +116,26 @@ class LocalModelEvaluator(ModelEvaluator):
         """
         encoded_experiment_name = self._encode_experiment_name(self.config.experiment.name)
         version = self.config.experiment.version
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        experiment_dir = f"exp_{encoded_experiment_name}_v{version}_{timestamp}"
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        experiment_dir = f"{encoded_experiment_name}_v{version}__{timestamp}"
         
         # Create the experiment directory
-        current_dir = Path(os.getcwd())
-        output_path = current_dir / self.config.experiment.output_path / experiment_dir
+        output_path = self._current_dir / self.config.experiment.output_path / experiment_dir
         output_path.mkdir(parents=True, exist_ok=True)
         
-        return experiment_dir
+        return output_path
 
-    def _generate_unique_run_id(self, experiment_name: str, generator_name: str, args: Dict[str, Any]) -> str:
+    def _generate_unique_run_id(self, generator_name: str, args: Dict[str, Any]) -> str:
         """Generate a unique run ID for the evaluation.
 
         Returns:
             Unique run ID
         """
+        # convert to json to ensure consistent hashing
+        json_str = json.dumps(args, sort_keys=True, separators=(',', ':'))
+        args_hash = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
         
-        encoded_experiment_name = self._encode_experiment_name(experiment_name)
-        
-        # args are a dictionary key (string) and array of values, flatten them into a single string
-        # e.g. {"arg1": ["value1"], "arg2": ["value2a", "value2b"]} -> "arg1_value1_arg2_value2a_value2b"
-        flat_args = "_".join([f"{key}_{str(value) if not isinstance(value, (list, tuple)) else '_'.join(map(str, value))}" for key, value in args.items()])
-        
-        return f"exp_{encoded_experiment_name}_gen_{generator_name}_args_{flat_args}"
+        return f"{generator_name}_{args_hash}"
     
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.
@@ -150,16 +155,12 @@ class LocalModelEvaluator(ModelEvaluator):
             evaluation_output: Evaluation output object containing the generation result and metrics
         """
         unique_run_id = self._generate_unique_run_id(
-            experiment_name=self.config.experiment.name,
             generator_name=evaluation_output.generation.generator_name,
             args=evaluation_output.generation.args
         )
         
-        # Get path to output directory relative to this python class
-        current_dir = Path(os.getcwd())
-        output_path = current_dir / self.config.experiment.output_path / self._current_experiment_dir / f"{unique_run_id}.jsonl"
-        
         # ensure the output directory exists
+        output_path = self._current_experiment_dir / f"{unique_run_id}.jsonl"
         self.logger.debug(f"Output path: {output_path}")
         output_path.parent.mkdir(parents=True, exist_ok=True)
         
@@ -174,6 +175,25 @@ class LocalModelEvaluator(ModelEvaluator):
             self.logger.error(error_msg)
             raise
 
+    def _log_metric_results(self) -> None:
+        """Log metric results using the metrics logger."""
+        self.logger.info("Analyzing and logging results...")
+        results_analyzer = ResultsAnalyzer(self.metrics_registry)
+        metrics_logger = MetricsLogger(
+            metrics_registry=self.metrics_registry,
+            output_dir=self._current_experiment_dir,
+            experiment_name=self.config.experiment.name,
+            log_to_aml=self.config.experiment.log_metrics_to_azure_ml
+        )
+
+        result_paths = list(self._current_experiment_dir.glob("*.jsonl"))
+        for path in result_paths:
+            try:
+                analyzed_results = results_analyzer.analyze_results(path)
+                metrics_logger.log_results(analyzed_results, path)
+            except Exception as e:
+                self.logger.error(f"Failed to analyze and log results for: {path}: {e}")
+            
     def _compute_metrics(self, generation_output: GenerationOutput) -> Dict[str, Dict[str, Any]]:
         """Compute all registered metrics for a generation output.
         
@@ -204,10 +224,6 @@ class LocalModelEvaluator(ModelEvaluator):
         Returns:
             Dictionary containing evaluation results
         """
-        # Create experiment directory for this evaluation run
-        self._current_experiment_dir = self._create_experiment_dir()
-        self.logger.info(f"Created experiment directory: {self._current_experiment_dir}")
-        
         # Initialize list to store all futures
         all_futures = []
         
@@ -264,7 +280,9 @@ class LocalModelEvaluator(ModelEvaluator):
                     progress_bar.update(1)
 
         progress_bar.close()
-        
+
+        self._log_metric_results()
+
         self.logger.info("Evaluation completed successfully")
         results = {}
         return results

@@ -3,16 +3,19 @@ Base class and decorator for implementing metrics.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, Type, TypeVar, Callable
+from typing import Any, Dict, List, Type, TypeVar, Callable
+from numbers import Number
 import inspect
 
-T = TypeVar("T", bound="MetricBase")
+T = TypeVar("T", bound="BaseMetric")
 
 
 def metric() -> Callable[[Type[T]], Type[T]]:
     """Class decorator for creating metrics."""
 
     def decorator(cls: Type[T]) -> Type[T]:
+        validate_required_methods(cls, BaseMetric, ['compute', 'aggregate'])
+
         class MetricWrapper(BaseMetric):
             def __init__(self, config: Dict):
                 super().__init__(config)
@@ -41,6 +44,10 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 # Get mapped fields and compute metric
                 fields = self._get_mapped_fields(generation_output)
                 return self.inner.compute(**fields)
+
+            def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, Number]:
+                """Delegate aggregation to inner metric instance."""
+                return self.inner.aggregate(scores)
 
             def _get_missing_config_params(self, signature: inspect.Signature, config: Dict) -> set:
                 """
@@ -81,6 +88,11 @@ def metric() -> Callable[[Type[T]], Type[T]]:
         MetricWrapper.__doc__ = cls.__doc__
         return MetricWrapper
 
+    def validate_required_methods(cls: Type[T], base_cls: Type, required_methods: List[str]) -> None:
+        for method_name in required_methods:
+            if not hasattr(cls, method_name) or getattr(cls, method_name) == getattr(base_cls, method_name):
+                raise NotImplementedError(f"Class '{cls.__name__}' must implement the '{method_name}' method")
+
     return decorator
 
 
@@ -110,6 +122,23 @@ class BaseMetric(ABC):
 
         Returns:
             Dictionary containing metric results
+        """
+        pass
+
+    @abstractmethod
+    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, Number]:
+        """
+        Aggregate a list of score dictionaries into a single dictionary.
+
+        Combines the outputs of the `compute` method into an overall aggregated score.
+        Subclasses must implement this method to define how multiple individual scores should
+        be combined (e.g., averaging, summing, etc.).
+
+        Args:
+            scores: A list of dictionaries, each returned from the `compute` method for a single data record.
+
+        Returns:
+            A dictionary containing the aggregated score.
         """
         pass
 

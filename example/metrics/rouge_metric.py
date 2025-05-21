@@ -1,9 +1,8 @@
-from typing import Any, Dict
+from typing import Any, Dict, List
+import numpy as np
 from azure.ai.evaluation import RougeScoreEvaluator, RougeType
 from model_evaluation_framework.base_metric import metric
 from model_evaluation_framework.logger import setup_logger
-
-_CONFIG_KEY_ROUGE_TYPE = "rouge_type"
 
 
 @metric()
@@ -37,4 +36,21 @@ class RougeMetric:
         Returns:
             Dictionary containing ROUGE scores
         """
-        return self.evaluator(response=response, ground_truth=ground_truth)
+        result = self.evaluator(response=response, ground_truth=ground_truth)
+        return {
+            "f1_score": result["rouge_f1_score"],
+            "precision": result["rouge_precision"],
+            "recall": result["rouge_recall"],
+        }
+
+    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
+        metrics = {}
+        for key in ["f1_score", "precision", "recall"]:
+            values = np.fromiter((score[key] for score in scores), dtype=float)
+            metrics.update(
+                {
+                    f"{key}_median": float(np.median(values)),
+                }
+            )
+
+        return metrics

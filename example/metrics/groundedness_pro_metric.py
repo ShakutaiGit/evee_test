@@ -1,4 +1,5 @@
-from typing import Any, Dict
+from typing import Any, Dict, List
+import numpy as np
 from azure.ai.evaluation import GroundednessProEvaluator
 from model_evaluation_framework.base_metric import metric
 from model_evaluation_framework.logger import setup_logger
@@ -38,3 +39,20 @@ class GroundednessProMetric:
         """
         score = self.evaluator(query=query, response=response, context=context)
         return score
+
+    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
+        ratios = [
+            score['groundedness_pro_score'] / score['groundedness_pro_threshold']
+            for score in scores
+            if score['groundedness_pro_threshold'] > 0
+        ]
+
+        if len(ratios) == 0:
+            avg_ratio = 0.0
+        else:
+            ratios = np.clip(ratios, 0.0, 1.0)
+            avg_ratio = float(np.mean(ratios))
+
+        return {
+            "normalized_score_ratio": avg_ratio
+        }

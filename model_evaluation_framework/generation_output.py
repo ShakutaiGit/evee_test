@@ -10,7 +10,6 @@ class GenerationOutput:
     generator_name: str  # Name of the generator used
     record: Dict[str, Any]  # The input record
     args: Dict[str, Any]  # Additional arguments used
-    error: str = None # Optional error message if generation fails
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert the GenerationOutput instance to a dictionary."""
@@ -19,5 +18,4 @@ class GenerationOutput:
             "generator_name": self.generator_name,
             "record": self.record,
             "args": self.args,
-            "error": self.error
         } 
