@@ -2,7 +2,7 @@
 name = "model-evaluation-framework"
 version = "0.1.0"
 description = "A framework for evaluating generative models"
-authors = ["Guy Bertental <guy.bertental@microsoft.com>", "Yuval Yaron <yuval.yaron@microsoft.com>"]
+authors = ["Guy Bertental <guy.bertental@microsoft.com>", "Yuval Yaron <yuval.yaron@microsoft.com>", "Ron Shakutai <ron.shakutai@microsoft.com>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
@@ -13,6 +13,9 @@ pandas = "^2.2.3"
 prompty = {version = "^0.1.50", extras = ["azure"]}
 tqdm = "^4.67.1"
 rich = "^14.0.0"
+beautifulsoup4 = "^4.12.0"
+azure-search-documents = "^11.5.2"
+lxml = "^5.1.0"
 
 # TODO: move experiment dependency to a different requirements file
 azure-ai-evaluation = "1.5.0"
