@@ -5,7 +5,7 @@ experiment:
   description: "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
   output_path: "experiment/output"
   log_metrics_to_azure_ml: true
-  # max_workers: 1
+  max_workers: 1 # mark out this line for multi threaded execution
 
   generators:
     - name: "baseline"

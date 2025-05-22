@@ -16,6 +16,7 @@ packages = [
 python = "^3.12.3"
 # Install in editable mode (develop = true), so code changes in model_evaluation_framework will reflect instantly 
 model-evaluation-framework = { path = "../model_evaluation_framework", develop = true } 
+prompty = {extras = ["azure"], version = "^0.1.50"}
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]

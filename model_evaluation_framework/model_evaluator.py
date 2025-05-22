@@ -36,20 +36,29 @@ class ModelEvaluator(ABC):
         # register generators
         self.generators_registry = {}
         self.logger.info("Initializing model evaluator with configuration")
-        for generator in self.config.experiment.generators:
-            self._register_generator(generator)
-            
+        if not self.config.experiment.generators:
+            self.logger.warning("No generators found in configuration. Proceeding without generators.")
+        else:
+            for generator in self.config.experiment.generators:
+                self._register_generator(generator)
+                
         # register connections
         self.connections_registry = {}
         self.logger.info("Initializing model evaluator with connections")
-        for connection in self.config.experiment.connections:
-            self.connections_registry[connection.name] = connection
-            
+        if not self.config.experiment.connections:
+            self.logger.warning("No connections found in configuration. Proceeding without connections.")
+        else:
+            for connection in self.config.experiment.connections:
+                self.connections_registry[connection.name] = connection
+                
         # register metrics
         self.metrics_registry = {}
         self.logger.info("Registering metrics")
-        for metric in self.config.experiment.metrics:
-            self._register_metric(metric)
+        if not self.config.experiment.metrics:
+            self.logger.warning("No metrics found in configuration. Proceeding without metrics.")
+        else:
+            for metric in self.config.experiment.metrics:
+                self._register_metric(metric)
 
     def _register_metric(self, metric: Dict) -> None:
         """Register a metric from configuration.
