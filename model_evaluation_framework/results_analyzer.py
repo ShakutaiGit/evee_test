@@ -10,8 +10,8 @@ from model_evaluation_framework.logger import setup_logger
 
 @dataclass
 class AnalyzedResults:
-    aggregated_metrics: Dict[str, Any]  # The aggregated metrics
-    tags: Dict[str, str]  # Tags from the first record
+    aggregated_metrics: Dict[str, Any]
+    tags: Dict[str, str]
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -104,7 +104,11 @@ class ResultsAnalyzer:
                     )
                     continue
                 metric_instance = self.metrics_registry[metric_name]
-                aggregated = metric_instance.aggregate(scores)
+                try:
+                    aggregated = metric_instance.aggregate(scores)
+                except Exception as e:
+                    self.logger.error(f"Failed to aggregate metric '{metric_name}' with error: {e}")
+                    aggregated = {"Aggregation Failed": -1}
                 prefixed = self._add_metric_prefix(metric_name, aggregated)
                 all_metrics.update(prefixed)
 

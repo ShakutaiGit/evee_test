@@ -9,14 +9,12 @@ experiment:
 
   generators:
     - name: "baseline"
-      version: 1
       entry_point: "src.example.generators.baseline.v1.baseline.BaseLineQuestionWithContextAnswerGenerator"
       args:
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
     - name: "few_shot"
-      version: 1
       entry_point: "src.example.generators.few_shot.v1.few_shot.FewShotQuestionWithContextAnswerGenerator"
       args:
         - temperature: [1]
@@ -24,7 +22,6 @@ experiment:
         - chat_connection: ["gpt-4.1-mini"]
         - prompt_templates: ["single_shot","few_shot"]
     - name: "reviewer"
-      version: 1
       entry_point: "src.example.generators.reviewer.v1.reviewer.QuestionWithContextAnswerUsingReviewer"
       args:
         - temperature: [1]

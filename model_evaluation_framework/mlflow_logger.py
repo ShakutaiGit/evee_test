@@ -1,11 +1,8 @@
 """MLflow logging functionality for the model evaluation framework with Azure ML backend."""
 
-import inspect
 import os
 import uuid
-from pathlib import PosixPath
 from typing import Dict
-import importlib
 
 import mlflow
 from azureml.core import Workspace

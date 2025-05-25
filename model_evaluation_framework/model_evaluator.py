@@ -132,7 +132,7 @@ class ModelEvaluator(ABC):
         generator_args = self._generate_args_combinations(generator)
         
         # Add generator to self.generators_registry
-        self.generators_registry[generator.entry_point] = { "model": generator_model, "config": generator, "args": generator_args }
+        self.generators_registry[generator.name] = { "model": generator_model, "config": generator, "args": generator_args }
         self.logger.info(f"Generator {generator.entry_point} registered successfully")
     
     def _load_generator(self, generator: Dict) -> tuple[Callable, Any]:
