@@ -38,5 +38,5 @@ class BaseLineQuestionWithContextAnswerGenerator(BaseGenerator):
             }
         except Exception as e:
             error_msg = f"Failed to generate an answer: {str(e)}"
-            self.logger.error(error_msg)
+            self.logger.exception(error_msg)
             raise ValueError(error_msg)

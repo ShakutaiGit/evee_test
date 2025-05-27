@@ -48,7 +48,7 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
                     approved = bool(review_response_json.get("approved", False))
                     reasoning = review_response_json.get("reasoning", "").strip()
                 except Exception as e:
-                    self.logger.error(f"Failed to parse review json: {e}")
+                    self.logger.exception("Failed to parse review json")
                     approved = False
                     reasoning = "Invalid JSON from reviewer."
 
@@ -81,5 +81,5 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
             
         except Exception as e:
             error_msg = f"Failed to generate an answer: {str(e)}"
-            self.logger.error(error_msg)
+            self.logger.exception(error_msg)
             raise ValueError(error_msg)

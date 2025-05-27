@@ -87,9 +87,8 @@ class ModelEvaluator(ABC):
             # Add metric to registry
             self.metrics_registry[metric_name] = metric_instance
             self.logger.debug(f"Metric {metric_name} registered successfully")
-        except Exception as e:
-            error_msg = f"Failed to register metric {metric_dict['name'] if 'name' in metric_dict else 'unknown'}: {str(e)}"
-            self.logger.error(error_msg)
+        except Exception:
+            self.logger.exception(f"Failed to register metric {metric_dict['name'] if 'name' in metric_dict else 'unknown'}")
             raise
 
     def _load_config(self, config_path: str) -> Config:
@@ -163,7 +162,7 @@ class ModelEvaluator(ABC):
             return generator_func()
         except (ImportError, AttributeError) as e:
             error_msg = f"Failed to load generator from {generator.entry_point}: {str(e)}"
-            self.logger.error(error_msg)
+            self.logger.exception(error_msg)
             raise ImportError(error_msg)
 
     def _load_metric(self, metric_config: Dict) -> BaseMetric:

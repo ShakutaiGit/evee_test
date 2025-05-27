@@ -54,14 +54,13 @@ class LocalModelEvaluator(ModelEvaluator):
                     dataset = [json.loads(line) for line in f]
             else:
                 error_msg = f"Unsupported dataset type: {dataset.type}"
-                self.logger.error(error_msg)
+                self.logger.exception(error_msg)
                 raise ValueError(error_msg)
             
             self.logger.info(f"Successfully loaded dataset {dataset_config.name} with {len(dataset)} records")
             return dataset
-        except Exception as e:
-            error_msg = f"Failed to load dataset {dataset_config.name}: {str(e)}"
-            self.logger.error(error_msg)
+        except Exception:
+            self.logger.exception(f"Failed to load dataset {dataset_config.name}")
             raise
 
     def _generate_record(self, record: Dict[str, Any], generator_name: str, generator_model: Any, **kwargs) -> Dict[str, Any]:
@@ -78,8 +77,8 @@ class LocalModelEvaluator(ModelEvaluator):
         try:
             generator_output = generator_model.generate(input=record, connections_registry=self.connections_registry, **kwargs)
             self.logger.debug(f"Generated output: {generator_output}")
-        except Exception as e:
-            self.logger.error(f"Generation failed for {generator_name} with args {kwargs}: {str(e)}")
+        except Exception:
+            self.logger.exception(f"Generation failed for {generator_name} with args {kwargs}")
             raise
         
         return GenerationOutput(
@@ -170,9 +169,8 @@ class LocalModelEvaluator(ModelEvaluator):
                 output_dict = evaluation_output.to_dict()
                 f.write(json.dumps(output_dict) + "\n")
             self.logger.debug(f"Successfully saved evaluation result to {output_path}")
-        except Exception as e:
-            error_msg = f"Failed to save generation result: {str(e)}"
-            self.logger.error(error_msg)
+        except Exception:
+            self.logger.exception("Failed to save generation result")
             raise
 
     def _log_metric_results(self) -> None:
@@ -191,8 +189,8 @@ class LocalModelEvaluator(ModelEvaluator):
             try:
                 analyzed_results = results_analyzer.analyze_results(path)
                 metrics_logger.log_results(analyzed_results, path)
-            except Exception as e:
-                self.logger.error(f"Failed to analyze and log results for: {path}: {e}")
+            except Exception:
+                self.logger.exception(f"Failed to analyze and log results for: {path}")
             
     def _compute_metrics(self, generation_output: GenerationOutput) -> Dict[str, Dict[str, Any]]:
         """Compute all registered metrics for a generation output.
@@ -212,9 +210,9 @@ class LocalModelEvaluator(ModelEvaluator):
                 self.logger.debug(f"Computing metric: {metric_name}")
                 result = metric.compute(generation_output)
                 metric_results[metric_name] = result
-            except Exception as e:
+            except Exception:
                 metric_results[metric_name] = None
-                self.logger.error(f"Failed to compute metric {metric_name} for generation output: {generation_output.to_dict()}: {str(e)}")
+                self.logger.exception(f"Failed to compute metric {metric_name} for generation output: {generation_output.to_dict()}")
                 
         return metric_results
         
@@ -274,8 +272,8 @@ class LocalModelEvaluator(ModelEvaluator):
                     evaluation_output = future.result()
                     self.logger.debug(f"Evaluation result: {evaluation_output}")
                     self._save_evaluation_result(evaluation_output)
-                except Exception as e:
-                    self.logger.error(f"Error during evaluation: {str(e)}")
+                except Exception:
+                    self.logger.exception("Error during evaluation")
                 finally:
                     progress_bar.update(1)
 

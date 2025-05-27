@@ -36,7 +36,7 @@ def main():
         return results
         
     except Exception as e:
-        logger.error(f"Evaluation failed: {str(e)}", exc_info=True)
+        logger.exception("Evaluation failed")
         raise
 
 

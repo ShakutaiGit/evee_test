@@ -106,8 +106,8 @@ class ResultsAnalyzer:
                 metric_instance = self.metrics_registry[metric_name]
                 try:
                     aggregated = metric_instance.aggregate(scores)
-                except Exception as e:
-                    self.logger.error(f"Failed to aggregate metric '{metric_name}' with error: {e}")
+                except Exception:
+                    self.logger.exception(f"Failed to aggregate metric '{metric_name}'")
                     aggregated = {"Aggregation Failed": -1}
                 prefixed = self._add_metric_prefix(metric_name, aggregated)
                 all_metrics.update(prefixed)
@@ -118,5 +118,5 @@ class ResultsAnalyzer:
             )
 
         except Exception as e:
-            self.logger.error(f"Failed to evaluate results. file: '{results_path}' : {str(e)}")
+            self.logger.exception(f"Failed to evaluate results. file: '{results_path}'")
             raise

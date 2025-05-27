@@ -63,10 +63,10 @@ class MetricsLogger:
                 try:
                     self.mlflow_logger.log_results(results, results_path)
                     self.logger.debug("Results logged to Azure ML")
-                except Exception as e:
-                    self.logger.error(f"Failed to log results file '{results_path}' to Azure ML : {e}")
+                except Exception:
+                    self.logger.exception(f"Failed to log results file '{results_path}' to Azure ML")
                     raise
 
-        except Exception as e:
-            self.logger.error(f"Failed to analyze and log results for '{results_path}': {e}")
+        except Exception:
+            self.logger.exception(f"Failed to analyze and log results for '{results_path}'")
             raise

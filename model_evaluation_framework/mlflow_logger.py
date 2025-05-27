@@ -52,8 +52,8 @@ class MLflowLogger:
             # Configure MLflow to use Azure ML tracking
             mlflow.set_tracking_uri(ws.get_mlflow_tracking_uri())
             self.logger.info("Successfully configured MLflow tracking with Azure ML")
-        except Exception as e:
-            self.logger.error(f"Failed to setup MLflow tracking: {str(e)}")
+        except Exception:
+            self.logger.exception("Failed to setup MLflow tracking")
             raise
 
     def _setup_experiment(self, experiment_name: str) -> None:
@@ -70,8 +70,8 @@ class MLflowLogger:
                 self.experiment_id = experiment.experiment_id
             mlflow.set_experiment(experiment_name)
             self.logger.info(f"Using AML experiment: {experiment_name}")
-        except Exception as e:
-            self.logger.error(f"Failed to create/get experiment in AML: {str(e)}")
+        except Exception:
+            self.logger.exception("Failed to create/get experiment in AML")
             raise
 
     def log_results(self, results: AnalyzedResults, results_path) -> None:
@@ -89,6 +89,6 @@ class MLflowLogger:
                 mlflow.set_tags(results.tags)
                 mlflow.log_metrics(results.aggregated_metrics)
                 self.logger.info(f"Successfully logged results to AML: {results_path}")
-        except Exception as e:
-            self.logger.error(f"Failed to log results path '{results_path}' to AML : {str(e)}")
+        except Exception:
+            self.logger.exception(f"Failed to log results path '{results_path}' to AML")
             raise
