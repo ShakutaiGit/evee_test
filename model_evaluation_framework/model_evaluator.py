@@ -1,18 +1,20 @@
 """
 Core evaluator class for model evaluation.
 """
+import importlib
 from abc import ABC, abstractmethod
+from itertools import product
 from pathlib import Path
 from typing import Any, Callable, Dict, List
-import importlib
+
 import yaml
 from dotenv import load_dotenv
 
 from model_evaluation_framework.base_generator import BaseGenerator
-from model_evaluation_framework.logger import setup_logger
 from model_evaluation_framework.base_metric import BaseMetric
+from model_evaluation_framework.logger import setup_logger
+
 from .config import Config
-from itertools import product
 
 
 class ModelEvaluator(ABC):
