@@ -3,6 +3,7 @@ few shot question answering with context generator
 """
 
 from typing import Any, Dict
+
 import prompty
 import prompty.azure
 
@@ -19,7 +20,7 @@ class FewShotQuestionWithContextAnswerGenerator(BaseGenerator):
             self.logger.debug("Generating answer for question with context")
             chat_connection = connections_registry[kwargs.get("chat_connection")]
             response = prompty.execute(
-                kwargs.get("prompt_templates", "few_shot") + ".prompty",
+                kwargs["prompt_templates"] + ".prompty",
                 configuration={
                     "type": chat_connection.connection_type,
                     "api_version": chat_connection.api_version,

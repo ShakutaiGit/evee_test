@@ -20,7 +20,7 @@ experiment:
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
-        - prompt_templates: ["single_shot","few_shot"]
+        - prompt: ["single_shot","few_shot"]
     - name: "reviewer"
       entry_point: "src.example.generators.reviewer.v1.reviewer.QuestionWithContextAnswerUsingReviewer"
       args:
