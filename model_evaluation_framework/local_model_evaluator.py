@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-from model_evaluation_framework.results_analyzer import ResultsAnalyzer
 import pandas as pd
 from tqdm.rich import tqdm
 
@@ -15,6 +14,7 @@ from model_evaluation_framework.evaluation_output import EvaluationOutput
 from model_evaluation_framework.generation_output import GenerationOutput
 from model_evaluation_framework.metrics_logger import MetricsLogger
 from model_evaluation_framework.model_evaluator import ModelEvaluator
+from model_evaluation_framework.results_analyzer import ResultsAnalyzer
 
 
 class LocalModelEvaluator(ModelEvaluator):
@@ -241,7 +241,8 @@ class LocalModelEvaluator(ModelEvaluator):
         progress_bar = tqdm(total=total_tasks, desc="✨ Evaluating records", unit="record")
 
         # Create a thread pool for concurrent processing
-        max_workers = getattr(self.config.experiment, 'max_workers', None)
+        raw_max_workers = getattr(self.config.experiment, 'max_workers', None)
+        max_workers = int(raw_max_workers) if raw_max_workers != "" else None
         self.logger.debug(f"Creating thread pool for concurrent processing with max workers set to: {max_workers}")
         
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
