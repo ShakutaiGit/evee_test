@@ -64,6 +64,7 @@ class ResultsAnalyzer:
             metric_failures = defaultdict(int)
             record_count = 0
             tags = {}
+            total_response_time = 0
 
             with open(results_path, "r") as f:
                 for line in f:
@@ -83,6 +84,9 @@ class ResultsAnalyzer:
                             metric_failures[metric_name] += 1
                             continue
                         metric_results.setdefault(metric_name, []).append(scores)
+                    
+                    # Accumulate response time
+                    total_response_time += evaluation_dict["system_metrics"]["response_time"]["response_time_ms"]
 
             # Filter in only metrics with failures
             failures_to_report = {
@@ -93,6 +97,7 @@ class ResultsAnalyzer:
 
             all_metrics = {
                 "number_of_records": record_count,
+                "average_response_time_ms": int(total_response_time / record_count) if record_count > 0 else 0,
                 **failures_to_report,
             }
 

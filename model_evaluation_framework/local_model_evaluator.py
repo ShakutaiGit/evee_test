@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -99,12 +100,17 @@ class LocalModelEvaluator(ModelEvaluator):
         Returns:
             EvaluationOutput containing generation output and computed metrics
         """
+        start_time = time.perf_counter()
         generation_output = self._generate_record(record, generator_name, generator_model, **kwargs)
+        response_time_ms = (time.perf_counter() - start_time) * 1000
+        
         metrics = self._compute_metrics(generation_output)
+        system_metrics = {"response_time" : {"response_time_ms": response_time_ms}}
         
         return EvaluationOutput(
             generation=generation_output,
-            metrics=metrics
+            metrics=metrics,
+            system_metrics=system_metrics
         )
     
     def _create_experiment_dir(self) -> str:

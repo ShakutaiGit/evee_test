@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Type, TypeVar, Callable
 from numbers import Number
 import inspect
 
+from model_evaluation_framework.generation_output import GenerationOutput
+
 T = TypeVar("T", bound="BaseMetric")
 
 
@@ -61,7 +63,7 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 required_params = [
                     param
                     for param, info in signature.parameters.items()
-                    if param not in ["self", "return"]
+                    if param not in ["self", "return", "args", "kwargs"]
                     and info.default
                     == inspect.Parameter.empty  # skip parameters with default values
                     and info.kind != inspect.Parameter.VAR_KEYWORD  # skip **kwargs
@@ -142,7 +144,7 @@ class BaseMetric(ABC):
         """
         pass
 
-    def _get_mapped_fields(self, generation_output: Dict) -> Dict:
+    def _get_mapped_fields(self, generation_output: GenerationOutput) -> Dict:
         """Maps fields from generation output to metric inputs.
 
         Args:
