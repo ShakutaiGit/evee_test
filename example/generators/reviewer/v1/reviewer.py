@@ -41,14 +41,14 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
                 max_tokens=kwargs.get("max_tokens", 4000),
             )
 
-            answerer_prompty_path = (Path(__file__).parent / (kwargs.get("prompt_answerer") + ".prompty")).resolve()
-            reviewer_prompty_path = (Path(__file__).parent / (kwargs.get("prompt_reviewer") + ".prompty")).resolve()
+            answerer_prompt_path = (Path(__file__).parent / (kwargs.get("prompt_answerer") + ".j2")).resolve()
+            reviewer_prompt_path = (Path(__file__).parent / (kwargs.get("prompt_reviewer") + ".j2")).resolve()
 
             max_attempts = kwargs.get("max_attempts", 3)
 
             # Initial answer generation
             self.logger.debug("--- Initial answer generation ---")
-            prompt = load_chat_prompt(answerer_prompty_path, model_input)
+            prompt = load_chat_prompt(answerer_prompt_path, model_input)
             response = llm.chat(prompt)
             generated_answer = response.message.content
             self._update_token_usage(total_tokens, response.raw.usage)
@@ -58,7 +58,7 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
                 self.logger.debug(f"--- Review attempt #{attempt} ---")
                 model_input["previous_answer"] = generated_answer
 
-                prompt = load_chat_prompt(reviewer_prompty_path, model_input)
+                prompt = load_chat_prompt(reviewer_prompt_path, model_input)
                 review_response = llm.chat(prompt, response_format={"type": "json_object"})
                 self._update_token_usage(total_tokens, review_response.raw.usage)
 
@@ -88,7 +88,7 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
 
                 model_input["reviewer_feedback"] = reasoning
 
-                prompt = load_chat_prompt(answerer_prompty_path, model_input)
+                prompt = load_chat_prompt(answerer_prompt_path, model_input)
                 response = llm.chat(prompt)
                 generated_answer = response.message.content
                 self._update_token_usage(total_tokens, response.raw.usage)

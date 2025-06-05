@@ -28,7 +28,7 @@ class FewShotQuestionWithContextAnswerGenerator(BaseGenerator):
                 max_tokens=kwargs.get("max_tokens", 4000),
             )
 
-            template_path = (Path(__file__).parent /(kwargs.get("prompt") + ".prompty")).resolve()
+            template_path = (Path(__file__).parent /(kwargs.get("prompt") + ".j2")).resolve()
             inputs = {
                 "context": input.get("context"),
                 "question": input.get("question")
