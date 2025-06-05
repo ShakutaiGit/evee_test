@@ -1,11 +1,4 @@
----
-name: QuestionWithContextAnswerGenerator
-description: A prompt that uses context to answer user's question.
-model:
-  api: chat
----
-
-system:
+{% chat role="system" %}
 You are a helpful assistant, given the context and only the context, answer the question. if you don't know the answer, say "I don't know",
 here is an example of how to answer the question, right after this example, you will be given a context and a question, and you will have to answer the question based only on the context.
 
@@ -16,9 +9,10 @@ The customary law of Normandy was developed between the 10th and 13th centuries 
 Where are Jersey and Guernsey
 ## ground_truth
 Channel Islands
+{% endchat %}
 
+{% chat role="user" %}
 # context:
-{{context}}
-
-# user:
-{{question}}
+{{ context }}
+{{ question }}
+{% endchat %}

@@ -1,11 +1,4 @@
----
-name: QuestionWithContextAnswerGenerator
-description: A prompt that uses context to answer user's question.
-model:
-  api: chat
----
-
-system:
+{% chat role="system" %}
 You are a helpful assistant, given the context and only the context, answer the question. if you don't know the answer, say "I don't know",
 here are 3 examples of how to answer the question, right after those examples, you will be given a context and a question, and you will have to answer the question based only on the context.
 
@@ -17,7 +10,6 @@ Where are Jersey and Guernsey
 ## ground_truth
 Channel Islands
 
-
 # example 2:
 ## context
 Decision problems are one of the central objects of study in computational complexity theory. A decision problem is a special type of computational problem whose answer is either yes or no, or alternately either 1 or 0. A decision problem can be viewed as a formal language, where the members of the language are instances whose output is yes, and the non-members are those instances whose output is no. The objective is to decide, with the aid of an algorithm, whether a given input string is a member of the formal language under consideration. If the algorithm deciding this problem returns the answer yes, the algorithm is said to accept the input string, otherwise it is said to reject the input.
@@ -26,7 +18,6 @@ What are the two integer responses to a decision problem?
 ## ground_truth
 1 or 0
 
-
 # example 3:
 ## context
 A deterministic Turing machine is the most basic Turing machine, which uses a fixed set of rules to determine its future actions. A probabilistic Turing machine is a deterministic Turing machine with an extra supply of random bits. The ability to make probabilistic decisions often helps algorithms solve problems more efficiently. Algorithms that use random bits are called randomized algorithms. A non-deterministic Turing machine is a deterministic Turing machine with an added feature of non-determinism, which allows a Turing machine to have multiple possible future actions from a given state. One way to view non-determinism is that the Turing machine branches into many possible computational paths at each step, and if it solves the problem in any of these branches, it is said to have solved the problem. Clearly, this model is not meant to be a physically realizable model, it is just a theoretically interesting abstract machine that gives rise to particularly interesting complexity classes. For examples, see non-deterministic algorithm.
@@ -34,10 +25,11 @@ A deterministic Turing machine is the most basic Turing machine, which uses a fi
 What is the term given to algorithms that utilize random bits?
 ## ground_truth
 randomized algorithms
+{% endchat %}
 
-
+{% chat role="user" %}
 # context:
-{{context}}
+{{ context }}
 
-# user:
-{{question}}
+{{ question }}
+{% endchat %}

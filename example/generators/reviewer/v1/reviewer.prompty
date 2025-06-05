@@ -1,38 +1,13 @@
----
-name: QuestionWithContextAnswerReviewerGenerator
-description: A prompt that reviews the accuracy of a generated answer based on the context and question.
+{% chat role="system" %}
+Given a question, context and a generated answer, decide if the answer is accurate and provide a brief explanation for your decision,
+return a single JSON object with exactly two keys:
+  • approved: True if the answer is correct, or False if it requires revision.
+  • reasoning: a brief explanation for your decision.
+{% endchat %}
 
-model:
-  api: chat
-  parameters:
-    response_format:
-      type: json_object
+{% chat role="user" %}
+  question: {{ question }}
+  context: {{ context }}
+  previous_answer: {{ previous_answer }}
+{% endchat %}
 
-inputs:
-  question:
-    type: string
-  previous_answer:
-    type: string
-  context:
-    type: string
-
-outputs:
-  approved:
-    type: boolean
-  reasoning:
-    type: string
----
-
-system: |
-  Given a question, context and a generated answer, decide if the answer is accurate and provide a brief explanation for your decision,
-  return a single JSON object with exactly two keys:
-    • approved: True if the answer is correct, or False if it requires revision.
-    • reasoning: a brief explanation for your decision.
-
-user: |
-  question: {{question}}
-  context: {{context}}
-  previous_answer: {{previous_answer}}
-
-assistant: |
-  <!-- Return ONLY the JSON object here -->

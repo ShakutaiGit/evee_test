@@ -11,6 +11,7 @@ experiment:
     - name: "baseline"
       entry_point: "src.example.generators.baseline.v1.baseline.BaseLineQuestionWithContextAnswerGenerator"
       args:
+        - prompt: [baseline]
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
@@ -24,6 +25,8 @@ experiment:
     - name: "reviewer"
       entry_point: "src.example.generators.reviewer.v1.reviewer.QuestionWithContextAnswerUsingReviewer"
       args:
+        - prompt_answerer: ["answerer"]
+        - prompt_reviewer: ["reviewer"]
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
@@ -60,6 +63,11 @@ experiment:
         response: "answer"
         context: "context"
 
+    - name: "Token Usage"
+      entry_point: "src.example.metrics.token_usage_metric.TokenUsageMetric"
+      mapping:
+        token_usage: "token_usage"
+
   connections:
     - name: "azure_ai_project"
       subscription_id: "${AZURE_SUBSCRIPTION_ID}"
@@ -67,61 +75,49 @@ experiment:
       project_name: "${AZURE_AI_PROJECT_NAME}"
 
     - name: "gpt-4.1-mini"
-      connection_type: "azure_openai"
       deployment: "gpt-4.1-mini"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "gpt-4.1"
-      connection_type: "azure_openai"
       deployment: "gpt-4.1"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "gpt-4.1-nano"
-      connection_type: "azure_openai"
       deployment: "gpt-4.1-nano"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "o1"
-      connection_type: "azure_openai"
       deployment: "o1"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "o3-mini"
-      connection_type: "azure_openai"
       deployment: "o3-mini"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "o4-mini"
-      connection_type: "azure_openai"
       deployment: "o4-mini"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
   
     - name: "text-embedding-3-large"
-      connection_type: "azure_openai"
       deployment: "text-embedding-3-large"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
 
     - name: "text-embedding-3-small"
-      connection_type: "azure_openai"
       deployment: "text-embedding-3-small"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "search-service"
-      service_name: "hypothesis-search"
-      search_key: "${RAG_AZURE_SEARCH_KEY}"

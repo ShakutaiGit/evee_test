@@ -166,7 +166,7 @@ class BaseMetric(ABC):
         try:
             return {param: flat_fields[field] for param, field in self.mapping.items()}
         except KeyError as e:
-            missing_field = str(e).strip("'")
+            missing_field = e.args[0]
             raise KeyError(
                 f"Field '{missing_field}' mapped in config but not found in either generator_output or record"
             )
