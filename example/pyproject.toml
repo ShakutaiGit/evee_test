@@ -1,25 +1,22 @@
-[tool.poetry]
+[project]
 name = "example"
 version = "0.1.0"
 description = "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
-authors = [
-    "Guy Bertental <guy.bertental@microsoft.com>"
+requires-python = ">=3.12"
+dependencies = [
+    "azure-ai-evaluation>=1.8.0",
+    "llama-index>=0.12.38",
+    "llama-index-llms-azure-openai>=0.3.2",
+    "model-evaluation-framework>=0.1.0",
 ]
-readme = "README.md"
-packages = [
-    { include = "generators" },
-    { include = "experiment" },
-    { include = "metrics"}
-]
+authors = [{ name = "Guy Bertental", email = "guy.bertental@microsoft.com" }]
 
-[tool.poetry.dependencies]
-python = "^3.12.3"
-# Install in editable mode (develop = true), so code changes in model_evaluation_framework will reflect instantly 
-model-evaluation-framework = { path = "../model_evaluation_framework", develop = true } 
-llama-index = "^0.12.38"
-llama-index-llms-azure-openai = "^0.3.2"
-azure-ai-evaluation = "^1.8.0"
+[tool.uv.sources]
+model-evaluation-framework = { path = "../model_evaluation_framework", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["generators", "experiment", "metrics"]
 
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"

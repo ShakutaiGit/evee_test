@@ -21,10 +21,8 @@ clear: ## ❌ Clear output folder
 
 run_local: ## 🏃‍♂️ Run local experiment
 	$(call target_title, "running experiment locally") \
-	$(eval PROJECT_ROOT := $(realpath $(CURDIR)/../../)) \
-	&& echo "PROJECT_ROOT: $(PROJECT_ROOT)" \
-	&& PYTHONPATH="$(PROJECT_ROOT)" poetry run python -m experiment.evaluate_SQuAD
+	&& uv run python -m experiment.evaluate_SQuAD
 
 setup: ## 🛠️ Setup environment
 	$(call target_title, "setting up environment") \
-	&& poetry config virtualenvs.in-project true && python -m venv .venv && VIRTUAL_ENV=.venv poetry install
+	&& uv sync
