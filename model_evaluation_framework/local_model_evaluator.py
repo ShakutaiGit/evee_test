@@ -26,6 +26,12 @@ class LocalModelEvaluator(ModelEvaluator):
         super().__init__(*args, **kwargs)
         self._current_dir = Path(os.getcwd())
         self._current_experiment_dir = self._create_experiment_dir()
+        self.metrics_logger = MetricsLogger(
+            metrics_registry=self.metrics_registry,
+            output_dir=self._current_experiment_dir,
+            experiment_name=self.config.experiment.name,
+            log_to_aml=self.config.experiment.log_metrics_to_azure_ml
+        )
 
     def _load_dataset(self, dataset_config) -> List[Dict]:
         """Load dataset by key from the configuration.
@@ -196,18 +202,12 @@ class LocalModelEvaluator(ModelEvaluator):
         """Log metric results using the metrics logger."""
         self.logger.info("Analyzing and logging results...")
         results_analyzer = ResultsAnalyzer(self.metrics_registry)
-        metrics_logger = MetricsLogger(
-            metrics_registry=self.metrics_registry,
-            output_dir=self._current_experiment_dir,
-            experiment_name=self.config.experiment.name,
-            log_to_aml=self.config.experiment.log_metrics_to_azure_ml
-        )
 
         result_paths = list(self._current_experiment_dir.glob("*.jsonl"))
         for path in result_paths:
             try:
                 analyzed_results = results_analyzer.analyze_results(path)
-                metrics_logger.log_results(analyzed_results, path)
+                self.metrics_logger.log_results(analyzed_results, path)
             except Exception:
                 self.logger.exception(f"Failed to analyze and log results for: {path}")
             
