@@ -17,6 +17,7 @@ from model_evaluation_framework.metrics_logger import MetricsLogger
 from model_evaluation_framework.model_evaluator import ModelEvaluator
 from model_evaluation_framework.results_analyzer import ResultsAnalyzer
 
+FILE_NAME_LENGTH_LIMIT = 240
 
 class LocalModelEvaluator(ModelEvaluator):
     """Model evaluator for local model evaluation."""
@@ -136,11 +137,23 @@ class LocalModelEvaluator(ModelEvaluator):
         Returns:
             Unique run ID
         """
-        # convert to json to ensure consistent hashing
-        json_str = json.dumps(args, sort_keys=True, separators=(',', ':'))
-        args_hash = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
+        suffix = args["_simplified_name"]
+
+        remaining_chars = FILE_NAME_LENGTH_LIMIT - len(generator_name)
+        if remaining_chars < 0:
+            generator_name = generator_name[:FILE_NAME_LENGTH_LIMIT]
+            remaining_chars = 0
+
+        if len(suffix) > remaining_chars:
+            # If suffix is too long, replace it with an 8 character hash
+            json_str = json.dumps(args, sort_keys=True, separators=(',', ':'))
+            suffix = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
         
-        return f"{generator_name}_{args_hash}"
+        suffix = f"_{suffix}" if suffix else ""
+        run_id = f"{generator_name}{suffix}"
+
+        # clean to ensure valid file name
+        return re.sub(r'[/:*?"<>|]', '_', run_id)
     
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.

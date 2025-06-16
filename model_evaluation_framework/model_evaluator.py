@@ -133,6 +133,7 @@ class ModelEvaluator(ABC):
         generator_args = self._generate_args_combinations(generator)
         
         # Add generator to self.generators_registry
+        self._add_simplified_names(generator_args)
         self.generators_registry[generator.name] = { "model": generator_model, "config": generator, "args": generator_args }
         self.logger.info(f"Generator {generator.entry_point} registered successfully")
     
@@ -231,6 +232,63 @@ class ModelEvaluator(ABC):
 
         return combinations
     
+    def _flatten_dict_values(self, d):
+        """
+        Recursively flattens a dict's values and joins them with underscores.
+
+        Example:
+        {"a": {"x": "foo", "y": "bar"}, "b": "baz"} -> "foo_bar_baz"
+        """
+        def extract_values(obj):
+            if not isinstance(obj, dict):
+                return [str(obj)]
+            values = []
+            for key in sorted(obj.keys()):
+                values.extend(extract_values(obj[key]))
+            return values   
+        return "_".join(extract_values(d))  
+    
+    def _add_simplified_names(self, configs):
+        """
+        Generates a unique, simplified name for each config based on the values that differ between them. 
+        This name is later used to display human-readable run names.
+
+        Example:
+        Given the following configs:
+            {"prompt": "prompt1", "temp": 1, "limit": 100}
+            {"prompt": "prompt2", "temp": 1, "limit": 100}
+
+        The method will add the following "_simplified_name" field:
+            "_simplified_name": "prompt1" for the first config
+            "_simplified_name": "prompt2" for the second config
+
+        In this case, the only field that differs between the configs is "prompt," so the simplified names are based on that field.
+        """
+        if not configs:
+            return []   
+        # Identify keys that vary across configs
+        varying_keys = set()
+        for key in configs[0].keys():
+            values = set()
+            for config in configs:
+                value = config.get(key)
+                value = value if not isinstance(
+                    value, dict) else self._flatten_dict_values(value)
+                values.add(value)
+            if len(values) > 1:
+                varying_keys.add(key)   
+        # Generate identifiers and inject name and identifier
+        for config in configs:
+            values = []
+            for key in sorted(varying_keys):
+                value = config.get(key)
+                value = str(value) if not isinstance(
+                    value, dict) else self._flatten_dict_values(value)
+                values.append(value)
+            simplified_name = "_".join(values)
+            config['_simplified_name'] = simplified_name 
+        return configs
+
     @abstractmethod
     def _load_dataset(self, dataset_key: str) -> Any:
         """Load dataset by key from the configuration.

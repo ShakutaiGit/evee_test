@@ -110,7 +110,7 @@ class MLflowLogger:
             Exception: If there's an error logging the results
         """
         try:
-            with mlflow.start_run(run_name=f"{results_path.stem}_{self.run_id}"):
+            with mlflow.start_run(run_name=f"{self.run_id}_{results_path.stem}"):
                 mlflow.log_artifact(results_path)
                 mlflow.set_tags(results.tags)
                 mlflow.log_metrics(results.aggregated_metrics)
