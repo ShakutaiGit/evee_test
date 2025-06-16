@@ -36,6 +36,7 @@
             }
 		},
 		"features": {
+			"ghcr.io/va-h/devcontainers-features/uv:latest": {},
 			"ghcr.io/devcontainers/features/azure-cli:1": {},
 			"ghcr.io/devcontainers/features/terraform:1": {},
 			"ghcr.io/rchaganti/vsc-devcontainer-features/azurebicep:1": {},

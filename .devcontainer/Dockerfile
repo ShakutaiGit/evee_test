@@ -29,5 +29,3 @@ ARG HOME="/home/$USER"
 
 ENV PYENV_ROOT="${HOME}/.pyenv"
 ENV PATH="${PYENV_ROOT}/shims:${PYENV_ROOT}/bin:${HOME}/.local/bin:$PATH"
-
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
