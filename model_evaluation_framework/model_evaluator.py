@@ -1,13 +1,21 @@
 """
 Core evaluator class for model evaluation.
 """
+import hashlib
 import importlib
+import json
+import os
+import re
+import time
 from abc import ABC
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from itertools import product
 from pathlib import Path
 import threading
 from typing import Any, Callable, Dict, List
 
+import pandas as pd
 import yaml
 import hashlib
 import json
@@ -17,10 +25,7 @@ import os
 import time
 
 from dotenv import load_dotenv
-from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm.rich import tqdm
-
 
 from model_evaluation_framework.base_generator import BaseGenerator
 from model_evaluation_framework.base_metric import BaseMetric
@@ -30,6 +35,8 @@ from model_evaluation_framework.generation_output import GenerationOutput
 from model_evaluation_framework.metrics_logger import MetricsLogger
 
 from model_evaluation_framework.logger import setup_logger
+from model_evaluation_framework.metrics_logger import MetricsLogger
+from model_evaluation_framework.results_analyzer import ResultsAnalyzer
 
 from .config import Config
 
@@ -492,51 +499,53 @@ class ModelEvaluator(ABC):
             record=record,
             args=kwargs)
     
-    def load_dataset(self, dataset_config) -> List[Dict]:
-        """Load dataset by key from the configuration.
+    def load_dataset(self, dataset_config) -> pd.DataFrame:
+            """Return dataset as a pandas DataFrame.
 
-        Args:
-            dataset_key: Key to access the dataset in the configuration
+            Args:
+                dataset_config: Dataset configuration object
 
-        Returns:
-            Loaded dataset
-        """
-        
-        
-        dataset_path = self._current_dir / dataset_config.path
-        self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
-        
-        # load the dataset based on its type
-        try:
-            if dataset_config.type == "csv":
-                # Load CSV dataset
-                dataset = pd.read_csv(dataset_path)
-            elif dataset_config.type == "json":
-                # Load JSON dataset
-                with open(dataset_path, "r") as f:
-                    dataset = json.load(f)
-            elif dataset_config.type == "jsonl":
-                # Load JSONL dataset
-                with open(dataset_path, "r") as f:
-                    dataset = [json.loads(line) for line in f]
-            else:
-                error_msg = f"Unsupported dataset type: {dataset.type}"
-                self.logger.exception(error_msg)
-                raise ValueError(error_msg)
+            Returns:
+                pd.DataFrame: Loaded dataset as a pandas DataFrame
+            """
             
-            self.logger.info(f"Successfully loaded dataset {dataset_config.name} with {len(dataset)} records")
-            return dataset
-        except Exception as e:
-            self.logger.exception(f"Failed to load dataset {dataset_config.name}")
-            raise
+            
+            dataset_path = self._current_dir / dataset_config.path
+            self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
+            
+            # load the dataset based on its type
+            try:
+                if dataset_config.type == "csv":
+                    dataset = pd.read_csv(dataset_path)
 
-    def evaluate(self, mini_batch) -> None:
-        """Evaluate all records using registered generators, connections and metrics."""
-        # Initialize list to store all futures
+                elif dataset_config.type == "jsonl":
+                    dataset = pd.read_json(dataset_path, lines=True)
+
+                elif dataset_config.type == "json":
+                    dataset = pd.read_json(dataset_path, orient="records")
+
+                else:
+                    error_msg = f"Unsupported dataset type: {dataset_config.type}"
+                    self.logger.exception(error_msg)
+                    raise ValueError(error_msg)
+                
+                self.logger.info(f"Successfully loaded dataset {dataset_config.name} with {len(dataset)} records")
+                return dataset
+            except Exception as e:
+                self.logger.exception(f"Failed to load dataset {dataset_config.name}")
+                raise
+
+
+    def evaluate(self, dataset: pd.DataFrame) -> None:
+        """Evaluate all records using registered generators, connections and metrics.
+        
+        Args:
+            dataset: DataFrame containing records to evaluate
+        """        # Initialize list to store all futures
         all_futures = []
         
         # Calculate total number of tasks for progress bar
-        total_tasks = len(mini_batch) * sum(len(self.generators_registry[generator]["args"]) for generator in self.generators_registry)
+        total_tasks = len(dataset) * sum(len(self.generators_registry[generator]["args"]) for generator in self.generators_registry)
         
         # Create progress bar
         progress_bar = tqdm(total=total_tasks, desc="✨ Evaluating records", unit="record")
@@ -553,11 +562,11 @@ class ModelEvaluator(ABC):
                 generator_args_combinations = self.generators_registry[generator]["args"]
 
                 for generator_args in generator_args_combinations:
-                    for record in mini_batch:
+                    for row in dataset.itertuples(index=False):
                         self.logger.debug(f"Submitting evaluation task for record with generator: {generator}, and args: {generator_args}")
                         future = executor.submit(
                             self._evaluate_record,
-                            record=record,
+                            record=row._asdict(),
                             generator_name=generator,
                             generator_model=generator_model,
                             **generator_args
