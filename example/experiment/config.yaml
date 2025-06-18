@@ -1,6 +1,6 @@
 # Default configuration for model evaluation
 experiment:
-  name: "Stanford Question Answering Dataset (SQuAD) Evaluation"
+  name: "Stanford Question Answering Dataset Evaluation - SQuAD"
   version: "1.0"
   description: "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
   output_path: "experiment/output"
@@ -31,13 +31,14 @@ experiment:
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
 
-  datasets:
-    - name: "SQuAD-sample"
-      type: "jsonl"
-      path: "experiment/data/sample_dataset.jsonl"
-  # - name: "SQuAD-full"
-  #   type: "jsonl"
-  #   path: "example/experiment/data/full_dataset.jsonl"
+  dataset:
+    name: "SQuAD-sample"
+    type: "jsonl"
+    path: "experiment/data/sample_dataset.jsonl"
+
+    #name: "SQuAD-full"
+    #type: "jsonl"
+    #path: "example/experiment/data/full_dataset.jsonl"
 
   metrics:
     - name: "F1 Score"

@@ -19,9 +19,10 @@ clear: ## ❌ Clear output folder
 	$(call target_title, "clearing output folder") \
 	&& rm -rf experiment/output
 
-run_local: ## 🏃‍♂️ Run local experiment
+run_local: ## 🏃‍♂️ Run experiment locally
 	$(call target_title, "running experiment locally") \
-	&& uv run python -m experiment.evaluate_SQuAD
+	&& source .venv/bin/activate \
+	&& uv run python -m model_evaluation_framework.evaluate_locally --config experiment/config.yaml --env example/.env
 
 setup: ## 🛠️ Setup environment
 	$(call target_title, "setting up environment") \
