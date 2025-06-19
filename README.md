@@ -2,23 +2,23 @@
 
 ![Evee Logo](images/evee-logo-small.png)
 
-Evee simplifies the process of evaluating model evaluation,
-it abstracts code which is needed for model inference and evaluation against ground truth dataset with a set of provided metrics both locally (multi-threaded) and on Azure ML (For large scale).
+**Evee** makes it easy to evaluate and compare AI models.
 
-By the end of evaluation process, all configured experiment combinations results will be available for easy comparison along with automatic report analysis and provide easy selection of best model configuration for deployment.
+Just give it:
+1. A ground truth dataset
+1. A list of models you want to test
+1. The metrics you care about
+
+**Evee** runs the models, scores them, and gives you a clear report - locally (fast and multi-threaded) or on Azure ML (for large datasets, coming soon).
+
+At the end, you'll get an easy comparison of all results to help you pick the best model for deployment.
 
 ## Table of Contents
 
 - [Getting Started](#getting-started)
 - [Architecture Diagram](#architecture-diagram)
-- [Data Flow Diagram](#data-flow-diagram)
 - [Core Framework Features and Technical Details](#core-framework-features-and-technical-details--roadmap-wip)
 - [Experiment Configuration](#experiment-configuration)
-  - [Main Configuration Structure](#main-configuration-structure)
-  - [Dataset Configuration](#dataset-configuration)
-  - [Generator Configuration](#generator-configuration)
-  - [Metric Configuration](#metric-configuration)
-  - [Connections Configuration](#connections-configuration)
 - [Models and Evaluation Metrics Implementation](#models-and-evaluation-metrics-implementation-and-configuration)
 - [Best Practices](#best-practices)
 
@@ -57,36 +57,6 @@ Example of an experiment comparison dashboard:
 ## Architecture Diagram
 
 ![Model evaluation framework architecture](images/model-evaluation-framework-architecture.png)
-
-## Data Flow Diagram
-
-![Data flow diagram](images/dataflow-diagram.png)
-
-```mermaid
----
-config:
-  layout: fixed
-  theme: mc
----
-flowchart TD
- subgraph subGraph0["Evaluate combination"]
-        E("For each record in dataset")
-        F("Infer model using ground truth record")
-        G("Evaluate record")
-        H("Aggregate metrics")
-        I("Log metric results")
-  end
-    A("Run Experiment locally") --> B("Load experiment configuration")
-    B --> C("Load ground truth dataset")
-    C --> D("For each run model hyper parameters combination")
-    D --> subGraph0
-    E --> F
-    F --> G
-    G --> H & E
-    H --> I
-    I --> J("Compare results")
-    J --> K("Deploy best model")
-```
 
 ## Core framework features and technical details + Roadmap (WIP)
 1. **Data Management**
@@ -147,13 +117,12 @@ secrets are stored in a .env file inside the experiment folder, use the `.env.sa
 
 ```yaml
 experiment:
-  name: "Model Comparison Study" # Experiment identifier
-  version: "1.0" # For tracking changes
-  description: "Comparing different models on medical reports" # Purpose and scope
-  log_metrics_to_azure_ml: true  # Enable Azure ML metric logging
-  output_path: "experiment/output"  # Results directory
-  max_workers: "${MAX_WORKERS}"  # Parallel processing (taken from the .env file)
-
+  name: "Question answering"                                        # Experiment identifier
+  version: "1.0"                                                    # For tracking changes
+  description: "Comparing different models for question answering"  # Purpose and scope
+  log_metrics_to_azure_ml: true                                     # Enable Azure ML metric logging
+  output_path: "experiment/output"                                  # Results directory
+  max_workers: "${MAX_WORKERS}"                                     # Parallel processing (taken from the .env file)
 
   dataset:      # ground truth dataset details
   models:       # array of models to evaluate
@@ -166,71 +135,126 @@ experiment:
 ```yaml
 experiment:
   dataset:
-    - name: "dataset_name"
-      type: "jsonl"  # supported types - jsonl, csv - getting loaded as pandas data frames
-      path: "path/to/dataset.jsonl"
+    - name: "qna_sample"              # dataset identifier
+      type: "jsonl"                   # supported types - jsonl, csv
+      path: "path/to/dataset.jsonl"   # relative path to the dataset
 ```
 **Generator Configuration**
 
 ```yaml
-generators:
-  - name: "rag"  # Generator identifier
-    entry_point: "generators.rag.v1.rag.RAGImpressionGenerator"  # Path to implementation in your project structure
+models:
+  - name: "baseline"
+    entry_point: "models.baseline.BaselineQuestionAnsweringGenerator" # Path to implementation in your project structure
     args:
-      - temperature: [1]       
-      - max_tokens: [30000]    
-      - chat_connection: ["gpt-4", "o3-mini"]  
+      - llm: ["gpt-4", "o4-mini"]
+
+  - name: "rag"  # Generator identifier
+    entry_point: "models.rag.RAGQuestionAnsweringGenerator"  # Path to implementation in your project structure
+    args:
+      - llm: ["gpt-4", "o3-mini"]
+      - embedding_model: ["text-embedding-3-large"]
       - search_type: ["hybrid", "vector", "keyword"]  
+      - vector_db: ["azure_search"]
 ```
 Based on the args the framework will create multiple experiments.
-Total combinations = 1 × 1 × 2 × 3 = 6 combinations
+Total combinations = 2 + (2 x 1 x 3 × 1) = 8 combinations
+
+```
+model=baseline;llm=gpt-4
+model=baseline;llm=o4-mini
+model=rag;llm=gpt-4;search_type=hybrid;vector_db=azure_search;embedding_model=text-embedding-3-large
+model=rag;llm=gpt-4;search_type=vector;vector_db=azure_search;embedding_model=text-embedding-3-large
+model=rag;llm=gpt-4;search_type=keyword;vector_db=azure_search;embedding_model=text-embedding-3-large
+model=rag;llm=o3-mini;search_type=hybrid;vector_db=azure_search;embedding_model=text-embedding-3-large
+model=rag;llm=o3-mini;search_type=vector;vector_db=azure_search;embedding_model=text-embedding-3-large
+model=rag;llm=o3-mini;search_type=keyword;vector_db=azure_search;embedding_model=text-embedding-3-large
+```
 
 **Metric Configuration**
 
 ```yaml
 metrics:
-  - name: "metric_name"  # Unique metric identifier
-    entry_point: "path.to.MetricClass"  # Import path to metric class
-    arg1: value  # Arguments required by metric class constructor
-    arg2: value
-    mapping:  # The mapping connects generator outputs and dataset fields to metric inputs.
-      param1: "generator.field_from_output"          
-      param2: "dataset.field_from_ground_truth"    
-    connections:  # Connections used by the metric (for example gpt model connection for llm based metric)
-      api_connection: "connection_1"
+  - name: "Embedding distance"                                            # Unique metric identifier
+      entry_point: "metrics.embedding_distance_metric.EmbeddingDistance"  # Import path to metric class
+      embedding_model: "text-embedding-3-large"                           # Arguments required by metric class constructor (Optional field)
+      mapping:                                                            # The mapping connects generator outputs and dataset fields to metric inputs.
+        response: "model.answer"                                          # "answer" is a field in the output of the model inference
+        ground_truth: "dataset.ground_truth"                              # "ground_truth" is a field in the dataset
+        
+  - name: "rouge"                                     # Unique metric identifier
+    entry_point: "metrics.rouge_metric.RougeMetric"   # Import path to metric class
+    rouge_type: "ROUGE_L"                             # Arguments required by metric class constructor (Optional field)
+      mapping:                                        # The mapping connects generator outputs and dataset fields to metric inputs.
+        response: "model.answer"                      # "answer" is a field in the output of the model inference
+        ground_truth: "dataset.ground_truth"          # "ground_truth" is a field in the dataset
 ```
 
 **Connections Configuration**
 
 Connections section let you define any underlying resource secrets, for example model endpoints and secrets or database connection strings.
+
 ```yaml
 experiment:
   connections:
-    - name: "connection_name"  # Only 'name' is required, All other fields are optional.
-      deployment: "deployment_name"
-      api_version: "YYYY-MM-DD"
-      api_key: "${ENV_VAR_NAME}"  # Use environment variables for secrets
+    - name: "text-embedding-3-large"          # Only 'name' is required, All other fields are optional.
+      deployment: "text-embedding-3-large"    
+      api_version: "2024-12-01-preview" 
+      api_key: "${ENV_VAR_NAME}"              # Example for usage of environment variables for secrets 
       endpoint: "${ENDPOINT_URL}"
+    
+    - name: "azure-search"
+      key: "${AZURE_SEARCH_KEY}"
+      endpoint: "${AZURE_SEARCH_ENDPOINT}"
 ```
 
 ### Models and evaluation metrics implementation and configuration
 
 Implementing a model is very simple, all you need to provide is a python class decorated with Evee `@model` decorator and implement `__init__` and `infer` functions.
 
+**Baseline model**
+
 ```python
 from model_evaluation_framework.base_model import model
 
 @model()
-class CustomModel:
-
-    def __init__(self, connections_registry: Dict[str, Any], arg1, arg2):
+class BaselineQuestionAnsweringGenerator:
+    def __init__(self, connections_registry: Dict[str, Any], llm):
         # Initialize model resources
-        connection = connections_registry["arg1"]
-        self.instance = YourComputeIntensiveLogic(arg1, connection)
+        connection = connections_registry["llm"]     # dictionary of all configured connection properties 
+        self.llm = LLM(self.connection["api_key"])
         
-    def infer(self, input: Dict[str, Any], connections_registry: Dict[str, Any], arg1, arg2) -> Dict[str, Any]:
+    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
         # Implement model logic
-        return {"result": value}
+        response = self.llm.generate(input["question"])
+        return {"answer": response.text, "tokens_used": response.tokens}
+
+```
+
+**RAG based model**
+
+```python
+from model_evaluation_framework.base_model import model
+
+@model()
+class RAGQuestionAnsweringGenerator:
+    def __init__(self, connections_registry: Dict[str, Any], llm, search_type, vector_db):
+        # Initialize model resources
+        llm_connection = connections_registry["llm"]                                # dictionary of all configured connection properties 
+        self.llm = LLM(llm_connection["api_key"])
+
+        embedding_connection = connections_registry["embedding_model"]              
+        self.embedding_model = Embedding(embedding_connection["api_key"])
+
+        azure_search = connections_registry["azure_search"]                         
+        self.vector_db = AzureSearch(azure_search["key"], azure_search["endpoint"])
+        
+    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
+        # Implement model logic
+        vector = self.embedding_model.embed(input["question"])
+        context = self.vector_db.search(vector)
+        response = self.llm.generate(input["question"], context)
+
+        return {"answer": response.text, "tokens_used": response.tokens}
 
 ```
 
@@ -240,14 +264,21 @@ Implementing an evaluation metric is similar to model, provide a python class de
 from model_evaluation_framework.base_metric import metric
 
 @metric()
-class CustomMetric:
-    def __init__(self, arg1, arg2):
+class EmbeddingDistance:
+    def __init__(self, connections_registry: Dict[str, Any], embedding_model):
         # Initialize metric resources
-        self.instance = YourComputeIntensiveLogic(arg1)
+        embedding_connection = connections_registry["embedding_model"]              
+        self.embedding_model = Embedding(embedding_connection["api_key"])
+        self.similarity_calculator = CosineSimilarity()
         
-    def compute(self, param1: str, param2: str) -> Optional[Dict]:
+    def compute(self, response: str, ground_truth: str) -> Optional[Dict]:
         # Implement metric computation logic
-        return {"score": value}
+        response_vector = self.embedding_model(response)
+        ground_truth_vector = self.embedding_model(ground_truth)
+        
+        similarity_score = self.similarity_calculator.compute(response_vector, ground_truth_vector)
+
+        return {"score": similarity_score }
         
     def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
         # Implement aggregation logic for the scores
@@ -258,15 +289,10 @@ class CustomMetric:
 ```
 
 ### Best Practices
-1. Version your configurations with meaningful version numbers
-2. Use descriptive names for generators and connections
-3. Store credentials in environment variables
-4. Prepare several datasets (small sample, large sample, and full) with the same schema for easy mappings, small sample will be used for sanity checks during model and metric implementations, large sample for experiment testing (cost effective), and full dataset for final experimentation (most costly). 
-6. For debugging purposes set env var `MAX_WORKERS=1` for production leave it empty to maximize cpu utilization
-7. Implement meaningful aggregate methods in metrics:
-   - Consider what statistics are most relevant (rouge, blue, llm based etc.) the less the better, too many metrics will get you confused and hard to decide how to progress with your experiments and improve models.
-   - Results will be prefixed with metric name in Azure ML (e.g., "rouge_f1_mean").
-   - Make sure aggregations provide comprehensive view of metric performance.
-8. Enable metric logging with `log_metrics_to_azure_ml: true` for experiment tracking (inference, evaluation results with aggregation will always be available in output path).
-9. Compare best model along with the best hyper parameters value by the selected metric (each combination will be in a separate job run).
-10. Deploy the best model with the correct config value as an API.
+1. Use descriptive names for models and connections they will be used in the report and in Azure ML dashboard
+1. Store credentials in environment variables
+1. Prepare several datasets (small sample, large sample, and full) with the same schema for easy mappings, small sample will be used for sanity checks during model and metric implementations, large sample for experiment testing (cost effective), and full dataset for final experimentation (most costly). 
+1. For debugging purposes set env var `MAX_WORKERS=1` for production leave it empty to maximize cpu utilization
+1. Choose best metrics for your use case (rouge, blue, llm based etc.) the less the better, too many metrics will get you confused and hard to decide how to progress with your experiments and improve models.
+1. Enable metric logging with `log_metrics_to_azure_ml: true` for experiment tracking (inference, evaluation results with aggregation will always be available in output path).
+1. Compare best model along with the best hyper parameters value by the selected metric (each combination will be in a separate job run).
