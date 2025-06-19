@@ -9,13 +9,15 @@ class EvaluationOutput:
     generation: GenerationOutput
     metrics: Dict[str, Dict[str, Any]]
     system_metrics: Dict[str, Dict[str, Any]]
+    metadata: Dict[str, Any]
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert the EvaluationOutput instance to a dictionary."""
         output_dict = {
             **self.generation.to_dict(),
             "metrics": self.metrics,
-            "system_metrics": self.system_metrics
+            "system_metrics": self.system_metrics,
+            "metadata": self.metadata
         }
         
         return output_dict

@@ -171,7 +171,7 @@ class ModelEvaluator(ABC):
         generator_args = self._generate_args_combinations(generator)
         
         # Add generator to self.generators_registry
-        self._add_simplified_names(generator_args)
+        self._add_simplified_name_suffix(generator_args)
         self.generators_registry[generator.name] = { "model": generator_model, "config": generator, "args": generator_args }
         self.logger.info(f"Generator {generator.entry_point} registered successfully")
     
@@ -286,7 +286,7 @@ class ModelEvaluator(ABC):
             return values   
         return "_".join(extract_values(d))  
     
-    def _add_simplified_names(self, configs):
+    def _add_simplified_name_suffix(self, configs):
         """
         Generates a unique, simplified name for each config based on the values that differ between them. 
         This name is later used to display human-readable run names.
@@ -296,9 +296,9 @@ class ModelEvaluator(ABC):
             {"prompt": "prompt1", "temp": 1, "limit": 100}
             {"prompt": "prompt2", "temp": 1, "limit": 100}
 
-        The method will add the following "_simplified_name" field:
-            "_simplified_name": "prompt1" for the first config
-            "_simplified_name": "prompt2" for the second config
+        The method will add the following "__simplified_name_suffix" field:
+            "__simplified_name_suffix": "prompt1" for the first config
+            "__simplified_name_suffix": "prompt2" for the second config
 
         In this case, the only field that differs between the configs is "prompt," so the simplified names are based on that field.
         """
@@ -323,8 +323,8 @@ class ModelEvaluator(ABC):
                 value = str(value) if not isinstance(
                     value, dict) else self._flatten_dict_values(value)
                 values.append(value)
-            simplified_name = "_".join(values)
-            config['_simplified_name'] = simplified_name 
+            simplified_name_suffix = "_".join(values)
+            config['__simplified_name_suffix'] = simplified_name_suffix 
         return configs
 
     def _create_experiment_dir(self) -> Path:
@@ -366,7 +366,8 @@ class ModelEvaluator(ABC):
         return EvaluationOutput(
             generation=generation_output,
             metrics=metrics,
-            system_metrics=system_metrics
+            system_metrics=system_metrics,
+            metadata={"experiment_version": self.config.experiment.version}
         )
         
     def _generate_unique_run_id(self, generator_name: str, args: Dict[str, Any]) -> str:
@@ -375,7 +376,7 @@ class ModelEvaluator(ABC):
         Returns:
             Unique run ID
         """
-        suffix = args["_simplified_name"]
+        suffix = args["__simplified_name_suffix"]
 
         remaining_chars = self._FILE_NAME_LENGTH_LIMIT - len(generator_name)
         if remaining_chars < 0:
