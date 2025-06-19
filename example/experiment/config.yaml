@@ -9,21 +9,21 @@ experiment:
 
   generators:
     - name: "baseline"
-      entry_point: "generators.baseline.v1.baseline.BaseLineQuestionWithContextAnswerGenerator"
+      entry_point: "generators.baseline.baseline.BaseLineQuestionWithContextAnswerGenerator"
       args:
         - prompt: [baseline]
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
     - name: "few_shot"
-      entry_point: "generators.few_shot.v1.few_shot.FewShotQuestionWithContextAnswerGenerator"
+      entry_point: "generators.few_shot.few_shot.FewShotQuestionWithContextAnswerGenerator"
       args:
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
         - prompt: ["single_shot","few_shot"]
     - name: "reviewer"
-      entry_point: "generators.reviewer.v1.reviewer.QuestionWithContextAnswerUsingReviewer"
+      entry_point: "generators.reviewer.reviewer.QuestionWithContextAnswerUsingReviewer"
       args:
         - prompt_answerer: ["answerer"]
         - prompt_reviewer: ["reviewer"]
@@ -59,6 +59,7 @@ experiment:
       entry_point: "metrics.groundedness_pro_metric.GroundednessProMetric"
       connections:
         azure_ai_project: "azure_ai_project"
+        azure_tenant_id: "${AZURE_TENANT_ID}"
       mapping:
         query: "question"
         response: "answer"
@@ -77,48 +78,6 @@ experiment:
 
     - name: "gpt-4.1-mini"
       deployment: "gpt-4.1-mini"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "gpt-4.1"
-      deployment: "gpt-4.1"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "gpt-4.1-nano"
-      deployment: "gpt-4.1-nano"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "o1"
-      deployment: "o1"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "o3-mini"
-      deployment: "o3-mini"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "o4-mini"
-      deployment: "o4-mini"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "text-embedding-3-large"
-      deployment: "text-embedding-3-large"
-      api_version: "2024-12-01-preview"
-      api_key: "${AZURE_OPENAI_API_KEY}"
-      endpoint: "${AZURE_OPENAI_ENDPOINT}"
-
-    - name: "text-embedding-3-small"
-      deployment: "text-embedding-3-small"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"

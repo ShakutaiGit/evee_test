@@ -3,28 +3,55 @@ import numpy as np
 from azure.ai.evaluation import GroundednessProEvaluator
 from model_evaluation_framework.base_metric import metric
 from model_evaluation_framework.logger import setup_logger
-from azure.identity import DefaultAzureCredential
+from azure.identity import AzureCliCredential, InteractiveBrowserCredential
 from azure.ai.evaluation import AzureAIProject
 
 @metric()
 class GroundednessProMetric:
     """Groundedness Pro metric implementation using Azure AI evaluation."""
 
-    def __init__(self, azure_ai_project):
+    def authenticate(self, azure_tenant_id) -> Any:
+        """Authenticate using Azure CLI or Interactive Browser Credential.
+        
+        Args:
+            azure_tenant_id: The Azure tenant ID for authentication.
+        
+        Returns:
+            An authenticated credential object.
+        """
+        scope = "https://management.azure.com/.default"
+        try:
+            credential = AzureCliCredential(tenant_id=azure_tenant_id)
+            credential.get_token(scope)
+            self.logger.debug("Successfully authenticated using Azure CLI credential")
+        except Exception as e:
+            self.logger.warning("Azure CLI credential failed, falling back to InteractiveBrowserCredential")
+            credential = InteractiveBrowserCredential(tenant_id=azure_tenant_id)
+            credential.get_token(scope)
+            
+        return credential
+
+    def __init__(self, azure_ai_project, azure_tenant_id):
         """Initialize Groundedness Pro metric."""
         self.logger = setup_logger(self.__class__.__module__)
 
-        subscription_id = azure_ai_project.subscription_id
-        resource_group_name = azure_ai_project.resource_group_name
-        project_name = azure_ai_project.project_name
+        try:
+            subscription_id = azure_ai_project.subscription_id
+            resource_group_name = azure_ai_project.resource_group_name
+            project_name = azure_ai_project.project_name
 
-        self.evaluator = GroundednessProEvaluator(
-            DefaultAzureCredential(), 
-            AzureAIProject(subscription_id=subscription_id,
-                resource_group_name=resource_group_name,
-                project_name=project_name))
-        
-        self.logger.info("Groundedness Pro metric initialized.")
+            credentials = self.authenticate(azure_tenant_id)
+
+            self.evaluator = GroundednessProEvaluator(
+                credentials, 
+                AzureAIProject(subscription_id=subscription_id,
+                    resource_group_name=resource_group_name,
+                    project_name=project_name))
+            
+            self.logger.info("Groundedness Pro metric initialized.")
+        except Exception as e:
+            self.logger.exception(f"Failed to initialize Groundedness Pro metric")
+            raise e
 
     def compute(self, query: str, response: str, context: str) -> Dict[str, Any]:
         """Compute Groundedness Pro score for the given texts.
