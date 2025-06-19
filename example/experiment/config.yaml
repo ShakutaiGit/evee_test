@@ -45,15 +45,15 @@ experiment:
       entry_point: "metrics.f1score_metric.F1ScoreMetric"
       threshold: 0.5
       mapping:
-        response: "answer"
-        ground_truth: "ground_truth"
+        response: "generator.answer"
+        ground_truth: "dataset.ground_truth"
 
     - name: "Rouge"
       entry_point: "metrics.rouge_metric.RougeMetric"
       rouge_type: "ROUGE_L"
       mapping:
-        response: "answer"
-        ground_truth: "ground_truth"
+        response: "generator.answer"
+        ground_truth: "dataset.ground_truth"
 
     - name: "Groundedness Pro"
       entry_point: "metrics.groundedness_pro_metric.GroundednessProMetric"
@@ -61,14 +61,14 @@ experiment:
         azure_ai_project: "azure_ai_project"
         azure_tenant_id: "${AZURE_TENANT_ID}"
       mapping:
-        query: "question"
-        response: "answer"
-        context: "context"
+        query: "dataset.question"
+        response: "generator.answer"
+        context: "dataset.context"
 
     - name: "Token Usage"
       entry_point: "metrics.token_usage_metric.TokenUsageMetric"
       mapping:
-        token_usage: "token_usage"
+        token_usage: "generator.token_usage"
 
   connections:
     - name: "azure_ai_project"

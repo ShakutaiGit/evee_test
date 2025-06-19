@@ -195,7 +195,7 @@ metrics:
     arg2: value
     mapping:  # The mapping connects generator outputs and dataset fields to metric inputs.
       param1: "generator.field_from_output"          
-      param2: "data.field_from_ground_truth"    
+      param2: "dataset.field_from_ground_truth"    
     connections:  # Connections used by the metric (for example gpt model connection for llm based metric)
       api_connection: "connection_1"
 ```

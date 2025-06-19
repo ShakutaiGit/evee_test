@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Type, TypeVar, Callable
 from numbers import Number
 import inspect
+import re
 
 from model_evaluation_framework.generation_output import GenerationOutput
 
@@ -31,6 +32,16 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 missing_mapping_fields = self._get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
                 if missing_mapping_fields:
                     raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
+                
+                # Validate mapping format (generator.X or dataset.X)
+                valid_sources = ["generator", "dataset"]
+                pattern = re.compile(rf"^({'|'.join(valid_sources)})\.[^\.]+$")
+                for field, mapping in config["mapping"].items():
+                    if not pattern.match(mapping):
+                        raise ValueError(
+                            f"'{mapping}' is an invalid mapping for field '{field}' in metric '{config['name']}': expected format 'generator.X' or 'data.X', "
+                            f"depending on the source of the value."
+                        )
 
                 self.inner = cls(**self._get_parameters_from_config(inspect.signature(cls.__init__), config))
 
@@ -154,19 +165,22 @@ class BaseMetric(ABC):
             Dictionary with mapped fields
 
         Raises:
-            KeyError: If a required field is missing in the generation output
+            KeyError: If a required field is missing in the specified source
         """
-        # Create a flat dictionary combining fields from generator_output and record
-        flat_fields = {
-            **generation_output.to_dict().get("generator_output", {}),
-            **generation_output.to_dict().get("record", {}),
+        data = generation_output.to_dict()
+        sources = {
+            "generator": data.get("generator_output", {}),
+            "dataset": data.get("record", {})
         }
-
-        # Transform mapped fields from config
-        try:
-            return {param: flat_fields[field] for param, field in self.mapping.items()}
-        except KeyError as e:
-            missing_field = e.args[0]
-            raise KeyError(
-                f"Field '{missing_field}' mapped in config but not found in either generator_output or record"
-            )
+        
+        mapped_fields = {}
+        for param, mapping in self.mapping.items():
+            source, field = mapping.split(".", 1)
+            try:
+                mapped_fields[param] = sources[source][field]
+            except KeyError:
+                raise KeyError(
+                    f"Field '{field}' not found in '{source}'. Please verify the mapping in the configuration for metric '{self.name}'"
+                )
+                
+        return mapped_fields
