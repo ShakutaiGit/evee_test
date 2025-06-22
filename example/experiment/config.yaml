@@ -7,23 +7,23 @@ experiment:
   log_metrics_to_azure_ml: true
   max_workers: "${MAX_WORKERS}"
 
-  generators:
+  models:
     - name: "baseline"
-      entry_point: "generators.baseline.baseline.BaseLineQuestionWithContextAnswerGenerator"
+      entry_point: "models.baseline.baseline.BaseLineQuestionWithContextAnswerGenerator"
       args:
         - prompt: [baseline]
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
     - name: "few_shot"
-      entry_point: "generators.few_shot.few_shot.FewShotQuestionWithContextAnswerGenerator"
+      entry_point: "models.few_shot.few_shot.FewShotQuestionWithContextAnswerGenerator"
       args:
         - temperature: [1]
         - max_tokens: [4000]
         - chat_connection: ["gpt-4.1-mini"]
         - prompt: ["single_shot","few_shot"]
     - name: "reviewer"
-      entry_point: "generators.reviewer.reviewer.QuestionWithContextAnswerUsingReviewer"
+      entry_point: "models.reviewer.reviewer.QuestionWithContextAnswerUsingReviewer"
       args:
         - prompt_answerer: ["answerer"]
         - prompt_reviewer: ["reviewer"]
@@ -45,14 +45,14 @@ experiment:
       entry_point: "metrics.f1score_metric.F1ScoreMetric"
       threshold: 0.5
       mapping:
-        response: "generator.answer"
+        response: "model.answer"
         ground_truth: "dataset.ground_truth"
 
     - name: "Rouge"
       entry_point: "metrics.rouge_metric.RougeMetric"
       rouge_type: "ROUGE_L"
       mapping:
-        response: "generator.answer"
+        response: "model.answer"
         ground_truth: "dataset.ground_truth"
 
     - name: "Groundedness Pro"
@@ -62,13 +62,13 @@ experiment:
         azure_tenant_id: "${AZURE_TENANT_ID}"
       mapping:
         query: "dataset.question"
-        response: "generator.answer"
+        response: "model.answer"
         context: "dataset.context"
 
     - name: "Token Usage"
       entry_point: "metrics.token_usage_metric.TokenUsageMetric"
       mapping:
-        token_usage: "generator.token_usage"
+        token_usage: "model.token_usage"
 
   connections:
     - name: "azure_ai_project"

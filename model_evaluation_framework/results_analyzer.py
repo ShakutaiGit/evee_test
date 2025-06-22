@@ -76,7 +76,7 @@ class ResultsAnalyzer:
                         tags = {
                             **evaluation_dict["args"],
                             **evaluation_dict["metadata"],
-                            "generator_name": evaluation_dict["generator_name"]
+                            "model_name": evaluation_dict["model_name"]
                         }
 
                     # Remove system tags that were added by the framework

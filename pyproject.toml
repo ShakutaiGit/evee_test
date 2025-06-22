@@ -1,7 +1,7 @@
 [project]
 name = "model-evaluation-framework"
 version = "0.1.0"
-description = "A framework for evaluating generative models"
+description = "A framework for evaluating AI models"
 requires-python = ">=3.12"
 dependencies = [
     "azure-ai-ml>=1.27.1",

@@ -139,7 +139,7 @@ experiment:
       type: "jsonl"                   # supported types - jsonl, csv
       path: "path/to/dataset.jsonl"   # relative path to the dataset
 ```
-**Generator Configuration**
+**Model Configuration**
 
 ```yaml
 models:
@@ -148,7 +148,7 @@ models:
     args:
       - llm: ["gpt-4", "o4-mini"]
 
-  - name: "rag"  # Generator identifier
+  - name: "rag"  # Model identifier
     entry_point: "models.rag.RAGQuestionAnsweringGenerator"  # Path to implementation in your project structure
     args:
       - llm: ["gpt-4", "o3-mini"]
@@ -177,14 +177,14 @@ metrics:
   - name: "Embedding distance"                                            # Unique metric identifier
       entry_point: "metrics.embedding_distance_metric.EmbeddingDistance"  # Import path to metric class
       embedding_model: "text-embedding-3-large"                           # Arguments required by metric class constructor (Optional field)
-      mapping:                                                            # The mapping connects generator outputs and dataset fields to metric inputs.
+      mapping:                                                            # The mapping connects model outputs and dataset fields to metric inputs.
         response: "model.answer"                                          # "answer" is a field in the output of the model inference
         ground_truth: "dataset.ground_truth"                              # "ground_truth" is a field in the dataset
         
   - name: "rouge"                                     # Unique metric identifier
     entry_point: "metrics.rouge_metric.RougeMetric"   # Import path to metric class
     rouge_type: "ROUGE_L"                             # Arguments required by metric class constructor (Optional field)
-      mapping:                                        # The mapping connects generator outputs and dataset fields to metric inputs.
+      mapping:                                        # The mapping connects model outputs and dataset fields to metric inputs.
         response: "model.answer"                      # "answer" is a field in the output of the model inference
         ground_truth: "dataset.ground_truth"          # "ground_truth" is a field in the dataset
 ```

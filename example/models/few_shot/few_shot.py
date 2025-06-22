@@ -1,17 +1,20 @@
 """
-Baseline question answering with context generator
+few shot question answering with context
 """
 
 from pathlib import Path
 from typing import Any, Dict
+
 from llama_index.llms.azure_openai import AzureOpenAI
-from model_evaluation_framework import BaseGenerator
 from prompt_template.prompt_loader import load_chat_prompt
 
-class BaseLineQuestionWithContextAnswerGenerator(BaseGenerator):
-    """Class to generate baseline answer for evaluation."""
+from model_evaluation_framework import BaseModel
 
-    def generate(
+
+class FewShotQuestionWithContextAnswerGenerator(BaseModel):
+    """Class to generate answer for evaluation using few shots."""
+
+    def infer(
         self, input: Dict[str, Any], connections_registry: Dict[str, Any], **kwargs
     ) -> Dict[str, Any]:
         try:
@@ -38,7 +41,6 @@ class BaseLineQuestionWithContextAnswerGenerator(BaseGenerator):
             response = llm.chat(prompt)
 
             self.logger.debug("Answer generation completed successfully")
-
             return {
                 "answer": response.message.content,
                 "token_usage": {
@@ -47,6 +49,7 @@ class BaseLineQuestionWithContextAnswerGenerator(BaseGenerator):
                     "total_tokens": response.raw.usage.total_tokens,
                 }
             }
-        except Exception:
-            self.logger.exception("Failed to generate an answer")
-            raise
+        except Exception as e:
+            error_msg = "Failed to generate answer"
+            self.logger.exception(error_msg)
+            raise ValueError(error_msg)

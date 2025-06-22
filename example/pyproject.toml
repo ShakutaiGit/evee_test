@@ -16,7 +16,7 @@ authors = [{ name = "Guy Bertental", email = "guy.bertental@microsoft.com" }]
 model-evaluation-framework = { path = "../model_evaluation_framework", editable = true }
 
 [tool.hatch.build.targets.wheel]
-packages = ["generators", "experiment", "metrics"]
+packages = ["models", "experiment", "metrics"]
 
 [build-system]
 requires = ["hatchling"]

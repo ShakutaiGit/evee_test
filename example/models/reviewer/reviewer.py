@@ -1,13 +1,16 @@
 import json
 from pathlib import Path
 from typing import Any, Dict, MutableMapping
+
 from llama_index.llms.azure_openai import AzureOpenAI
-from model_evaluation_framework import BaseGenerator
 from prompt_template.prompt_loader import load_chat_prompt
 
-class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
+from model_evaluation_framework import BaseModel
+
+
+class QuestionWithContextAnswerUsingReviewer(BaseModel):
     """
-    This generator uses a reviewer to evaluate the generated answer based on giver context, provide feedback and improve until answered correctly.
+    This model uses a reviewer to evaluate the generated answer based on giver context, provide feedback and improve until answered correctly.
     """
 
     def _update_token_usage(self, total_tokens: MutableMapping[str, int], response_tokens: Dict[str, int]) -> None:
@@ -15,7 +18,7 @@ class QuestionWithContextAnswerUsingReviewer(BaseGenerator):
         for k, v in total_tokens.items():
             total_tokens[k] = response_tokens.to_dict().get(k, 0) + v
 
-    def generate(
+    def infer(
         self, input: Dict[str, Any], connections_registry: Dict[str, Any], **kwargs
     ) -> Dict[str, Any]:
         chat_connection = connections_registry[kwargs.get("chat_connection")]

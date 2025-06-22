@@ -2,13 +2,13 @@
 Base class and decorator for implementing metrics.
 """
 
-from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Type, TypeVar, Callable
-from numbers import Number
 import inspect
 import re
+from abc import ABC, abstractmethod
+from numbers import Number
+from typing import Any, Callable, Dict, List, Type, TypeVar
 
-from model_evaluation_framework.generation_output import GenerationOutput
+from model_evaluation_framework.inference_output import InferenceOutput
 
 T = TypeVar("T", bound="BaseMetric")
 
@@ -32,30 +32,30 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 missing_mapping_fields = self._get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
                 if missing_mapping_fields:
                     raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
-                
-                # Validate mapping format (generator.X or dataset.X)
-                valid_sources = ["generator", "dataset"]
+
+                # Validate mapping format (model.X or dataset.X)
+                valid_sources = ["model", "dataset"]
                 pattern = re.compile(rf"^({'|'.join(valid_sources)})\.[^\.]+$")
                 for field, mapping in config["mapping"].items():
                     if not pattern.match(mapping):
                         raise ValueError(
-                            f"'{mapping}' is an invalid mapping for field '{field}' in metric '{config['name']}': expected format 'generator.X' or 'data.X', "
+                            f"'{mapping}' is an invalid mapping for field '{field}' in metric '{config['name']}': expected format 'model.X' or 'data.X', "
                             f"depending on the source of the value."
                         )
 
                 self.inner = cls(**self._get_parameters_from_config(inspect.signature(cls.__init__), config))
 
-            def compute(self, generation_output: Dict) -> Dict[str, Any]:
-                """Compute metric for generation output.
+            def compute(self, inference_output: Dict) -> Dict[str, Any]:
+                """Compute metric for model inference output.
 
                 Args:
-                    generation_output: Dictionary containing generation results
+                    inference_output: Dictionary containing inference results
 
                 Returns:
                     Dictionary containing metric results
                 """
                 # Get mapped fields and compute metric
-                fields = self._get_mapped_fields(generation_output)
+                fields = self._get_mapped_fields(inference_output)
                 return self.inner.compute(**fields)
 
             def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, Number]:
@@ -127,11 +127,11 @@ class BaseMetric(ABC):
         self.mapping = config["mapping"]
 
     @abstractmethod
-    def compute(self, generation_output: Dict) -> Dict[str, Any]:
+    def compute(self, inference_output: Dict) -> Dict[str, Any]:
         """Calculate metric; implemented by concrete classes.
 
         Args:
-            generation_output: Dictionary containing generation results
+            inference_output: Dictionary containing model inference results
 
         Returns:
             Dictionary containing metric results
@@ -155,11 +155,11 @@ class BaseMetric(ABC):
         """
         pass
 
-    def _get_mapped_fields(self, generation_output: GenerationOutput) -> Dict:
-        """Maps fields from generation output to metric inputs.
+    def _get_mapped_fields(self, inference_output: InferenceOutput) -> Dict:
+        """Maps fields from inference output to metric inputs.
 
         Args:
-            generation_output: Dictionary containing generation results
+            inference_output: Dictionary containing model inference results
 
         Returns:
             Dictionary with mapped fields
@@ -167,12 +167,12 @@ class BaseMetric(ABC):
         Raises:
             KeyError: If a required field is missing in the specified source
         """
-        data = generation_output.to_dict()
+        data = inference_output.to_dict()
         sources = {
-            "generator": data.get("generator_output", {}),
+            "model": data.get("output", {}),
             "dataset": data.get("record", {})
         }
-        
+
         mapped_fields = {}
         for param, mapping in self.mapping.items():
             source, field = mapping.split(".", 1)
@@ -182,5 +182,5 @@ class BaseMetric(ABC):
                 raise KeyError(
                     f"Field '{field}' not found in '{source}'. Please verify the mapping in the configuration for metric '{self.name}'"
                 )
-                
+
         return mapped_fields
