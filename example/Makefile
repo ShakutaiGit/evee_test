@@ -1,4 +1,4 @@
-.PHONY: help load_env clear run_local setup
+.PHONY: help load_env clear run_local setup setup_in_aml_ci run_local_in_aml_ci
 .DEFAULT_GOAL := help
 
 # Check for .env file and load environment variables
@@ -27,3 +27,23 @@ run_local: ## 🏃‍♂️ Run experiment locally
 setup: ## 🛠️ Setup environment
 	$(call target_title, "setting up environment") \
 	&& uv sync
+
+setup_in_aml_ci: ## 🛠️ Setup Azure ML compute env
+	$(call target_title,"setting up environment") && \
+	if ! conda info --envs | grep -q "^example_py312" ; then \
+	    conda config --add channels conda-forge && \
+	    conda config --set channel_priority strict && \
+	    conda create -y -n example_py312 python=3.12 uv pip ; \
+	fi && \
+	eval "$$(conda shell.bash hook)" && \
+	conda activate example_py312 && \
+	export UV_PROJECT_ENVIRONMENT="$$CONDA_PREFIX" && \
+	uv sync
+
+run_local_in_aml_ci: ## 🏃‍♂️ Run experiment locally inside AML compute
+	$(call target_title,"running experiment locally") && \
+	eval "$$(conda shell.bash hook)" && \
+	conda activate example_py312 && \
+	UV_PROJECT_ENVIRONMENT="$$CONDA_PREFIX" \
+	uv run python -m model_evaluation_framework.evaluate_locally \
+	    --config experiment/config.yaml --env example/.env
