@@ -3,12 +3,14 @@ name = "example"
 version = "0.1.0"
 description = "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
 requires-python = ">=3.12"
+
 dependencies = [
     "azure-ai-evaluation>=1.8.0",
     "azure-ai-projects>=1.0.0b11",
     "llama-index>=0.12.38",
     "llama-index-llms-azure-openai>=0.3.2",
     "model-evaluation-framework>=0.1.0",
+    "tenacity>=9.1.2",
 ]
 authors = [{ name = "Guy Bertental", email = "guy.bertental@microsoft.com" }]
 
