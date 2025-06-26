@@ -6,9 +6,14 @@ import inspect
 import re
 from abc import ABC, abstractmethod
 from numbers import Number
-from typing import Any, Callable, Dict, List, Type, TypeVar
+from typing import Any, Callable, Dict, List, Type, TypeVar, cast
 
 from model_evaluation_framework.inference_output import InferenceOutput
+from model_evaluation_framework.decorator_helpers import (
+    get_missing_config_params,
+    get_parameters_from_config,
+    validate_required_methods
+)
 
 T = TypeVar("T", bound="BaseMetric")
 
@@ -20,40 +25,21 @@ def metric() -> Callable[[Type[T]], Type[T]]:
         validate_required_methods(cls, BaseMetric, ['compute', 'aggregate'])
 
         class MetricWrapper(BaseMetric):
-            def __init__(self, config: Dict):
-                super().__init__(config)
+            def __init__(self, config: Dict, connections_registry: Dict[str, Any]):
+                super().__init__(config, connections_registry)
 
-                # Validate config values
-                missing_init_params = self._get_missing_config_params(inspect.signature(cls.__init__), config)
-                if missing_init_params:
-                    raise ValueError(f"Missing required init parameters for metric '{config['name']}': {', '.join(missing_init_params)}. Please review your config file.")
+                validate_metric_definition(config, cls)
 
-                # Validate config mapping
-                missing_mapping_fields = self._get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
-                if missing_mapping_fields:
-                    raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
-
-                # Validate mapping format (model.X or dataset.X)
-                valid_sources = ["model", "dataset"]
-                pattern = re.compile(rf"^({'|'.join(valid_sources)})\.[^\.]+$")
-                for field, mapping in config["mapping"].items():
-                    if not pattern.match(mapping):
-                        raise ValueError(
-                            f"'{mapping}' is an invalid mapping for field '{field}' in metric '{config['name']}': expected format 'model.X' or 'data.X', "
-                            f"depending on the source of the value."
-                        )
-
-                self.inner = cls(**self._get_parameters_from_config(inspect.signature(cls.__init__), config))
+                # Inject init params to the metric class 
+                cls_signature = inspect.signature(cls.__init__)
+                init_params = get_parameters_from_config(cls_signature, config)
+                if 'connections_registry' in cls_signature.parameters:
+                    init_params['connections_registry'] = connections_registry
+                
+                self.inner = cls(**init_params)
 
             def compute(self, inference_output: Dict) -> Dict[str, Any]:
-                """Compute metric for model inference output.
-
-                Args:
-                    inference_output: Dictionary containing inference results
-
-                Returns:
-                    Dictionary containing metric results
-                """
+                """Delegate compute to inner metric instance."""
                 # Get mapped fields and compute metric
                 fields = self._get_mapped_fields(inference_output)
                 return self.inner.compute(**fields)
@@ -62,73 +48,58 @@ def metric() -> Callable[[Type[T]], Type[T]]:
                 """Delegate aggregation to inner metric instance."""
                 return self.inner.aggregate(scores)
 
-            def _get_missing_config_params(self, signature: inspect.Signature, config: Dict) -> set:
-                """
-                Returns set of required parameters that are missing from the config.
-                Parameters with default values and **kwargs are ignored.
-
-                Args:
-                    signature: Function signature to check against
-                    config: Config
-                """
-                required_params = [
-                    param
-                    for param, info in signature.parameters.items()
-                    if param not in ["self", "return", "args", "kwargs"]
-                    and info.default
-                    == inspect.Parameter.empty  # skip parameters with default values
-                    and info.kind != inspect.Parameter.VAR_KEYWORD  # skip **kwargs
-                ]
-
-                config_params = set(config.keys())
-                return set(required_params) - config_params
-
-            def _get_parameters_from_config(self, signature: inspect.Signature, config: Dict) -> dict:
-                """
-                Returns dictionary of parameters that exist in both function signature and config.
-
-                Args:
-                    signature: Function signature to check against
-                    config: Config
-                """
-                config_params = set(config.keys())
-                method_params = set(signature.parameters.keys())
-
-                params = config_params.intersection(method_params)
-                return {param: config[param] for param in params}
-
         MetricWrapper.__name__ = cls.__name__
         MetricWrapper.__doc__ = cls.__doc__
-        return MetricWrapper
+        MetricWrapper.__module__ = cls.__module__
+        MetricWrapper.__qualname__ = cls.__qualname__
 
-    def validate_required_methods(cls: Type[T], base_cls: Type, required_methods: List[str]) -> None:
-        for method_name in required_methods:
-            if not hasattr(cls, method_name) or getattr(cls, method_name) == getattr(base_cls, method_name):
-                raise NotImplementedError(f"Class '{cls.__name__}' must implement the '{method_name}' method")
+        def validate_metric_definition(config: dict, cls: type) -> None:
+            # Validate config values
+            missing_init_params = get_missing_config_params(inspect.signature(cls.__init__), config)
+            if missing_init_params:
+                raise ValueError(f"Missing required init parameters for metric '{config['name']}': {', '.join(missing_init_params)}. Please review your config file.")
+            
+            # Validate config mapping
+            missing_mapping_fields = get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
+            if missing_mapping_fields:
+                raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
+            
+            # Validate mapping format (model.X or dataset.X)
+            valid_sources = ["model", "dataset"]
+            pattern = re.compile(rf"^({'|'.join(valid_sources)})\.[^\.]+$")
+            for field, mapping in config["mapping"].items():
+                if not pattern.match(mapping):
+                    raise ValueError(
+                        f"'{mapping}' is an invalid mapping for field '{field}' in metric '{config['name']}': expected format 'model.X' or 'data.X', "
+                        f"depending on the source of the value.")
 
+        return cast(Type[T], MetricWrapper)
     return decorator
 
 
 class BaseMetric(ABC):
     """Base class for all metrics."""
 
-    def __init__(self, config: Dict):
+    def __init__(self, config: Dict, connections_registry: Dict[str, Any]):
         """Initialize metric with config.
 
         Args:
             config: Dictionary containing metric configuration
+            connections_registry: Optional connections_registry
 
         Raises:
             ValueError: If config is invalid
         """
         self.name = config["name"]
+        self.connections_registry = connections_registry
+        self.test = "yuval"
         if "mapping" not in config:
             raise ValueError(f"{self.name} metric requires 'mapping' configuration")
         self.mapping = config["mapping"]
 
     @abstractmethod
     def compute(self, inference_output: Dict) -> Dict[str, Any]:
-        """Calculate metric; implemented by concrete classes.
+        """Calculate metric.
 
         Args:
             inference_output: Dictionary containing model inference results

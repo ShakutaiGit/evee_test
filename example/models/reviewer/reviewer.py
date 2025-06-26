@@ -11,25 +11,52 @@ from tenacity import (
     wait_exponential,
 )
 
-from model_evaluation_framework import BaseModel
+from model_evaluation_framework.base_model import model
+from model_evaluation_framework.logger import setup_logger
 
 
-class QuestionWithContextAnswerUsingReviewer(BaseModel):
+@model()
+class QuestionWithContextAnswerUsingReviewer:
     """
     This model uses a reviewer to evaluate the generated answer based on giver context, provide feedback and improve until answered correctly.
     """
+
+    def __init__(self, connections_registry: Dict[str, Any],
+                 chat_connection: str,
+                 prompt_answerer: str,
+                 prompt_reviewer: str,
+                 temperature: float = 1,
+                 max_tokens: int = 4000,
+                 max_attempts: int = 3):
+        self.connections_registry = connections_registry
+        self.logger = setup_logger(self.__class__.__module__)
+        chat_connection_obj = connections_registry[chat_connection]
+        
+        self.llm = AzureOpenAI(
+            model=chat_connection_obj.deployment,
+            deployment_name=chat_connection_obj.name,
+            api_key=chat_connection_obj.api_key,
+            endpoint=chat_connection_obj.endpoint,
+            api_version=chat_connection_obj.api_version,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        
+        self.answerer_prompt_path = (Path(__file__).parent / (prompt_answerer + ".j2")).resolve()
+        self.reviewer_prompt_path = (Path(__file__).parent / (prompt_reviewer + ".j2")).resolve()
+        self.max_attempts = max_attempts
 
     def _update_token_usage(self, total_tokens: MutableMapping[str, int], response_tokens: Dict[str, int]) -> None:
         """Update total token usage from response."""
         for k, v in total_tokens.items():
             total_tokens[k] = response_tokens.to_dict().get(k, 0) + v
+            
     @retry(
         retry=retry_if_exception_type(RateLimitError),
         wait=wait_exponential(multiplier=1, max=300),
         reraise=True,
     )
-    def infer(self, input: Dict[str, Any], connections_registry: Dict[str, Any], **kwargs) -> Dict[str, Any]:
-        chat_connection = connections_registry[kwargs.get("chat_connection")]
+    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
         # copy input dict to avoid modifying the original input
         model_input = input.copy()
         model_input["previous_answer"] = ""
@@ -40,35 +67,18 @@ class QuestionWithContextAnswerUsingReviewer(BaseModel):
             "total_tokens": 0
         }
 
-        llm = AzureOpenAI(
-            model=chat_connection.deployment,
-            deployment_name=chat_connection.name,
-            api_key=chat_connection.api_key,
-            endpoint=chat_connection.endpoint,
-            api_version=chat_connection.api_version,
-            temperature=kwargs.get("temperature", 1),
-            max_tokens=kwargs.get("max_tokens", 4000),
-        )
-
-        answerer_prompt_path = (Path(__file__).parent / (kwargs.get("prompt_answerer") + ".j2")).resolve()
-        reviewer_prompt_path = (Path(__file__).parent / (kwargs.get("prompt_reviewer") + ".j2")).resolve()
-
-        max_attempts = kwargs.get("max_attempts", 3)
-
         # Initial answer generation
-        self.logger.debug("--- Initial answer generation ---")
-        prompt = load_chat_prompt(answerer_prompt_path, model_input)
-        response = llm.chat(prompt)
+        prompt = load_chat_prompt(self.answerer_prompt_path, model_input)
+        response = self.llm.chat(prompt)
         generated_answer = response.message.content
         self._update_token_usage(total_tokens, response.raw.usage)
 
         # Review in a loop
-        for attempt in range(1, max_attempts + 1):
-            self.logger.debug(f"--- Review attempt #{attempt} ---")
+        for attempt in range(1, self.max_attempts + 1):
             model_input["previous_answer"] = generated_answer
 
-            prompt = load_chat_prompt(reviewer_prompt_path, model_input)
-            review_response = llm.chat(prompt, response_format={"type": "json_object"})
+            prompt = load_chat_prompt(self.reviewer_prompt_path, model_input)
+            review_response = self.llm.chat(prompt, response_format={"type": "json_object"})
             self._update_token_usage(total_tokens, review_response.raw.usage)
 
             # parse JSON
@@ -97,8 +107,8 @@ class QuestionWithContextAnswerUsingReviewer(BaseModel):
 
             model_input["reviewer_feedback"] = reasoning
 
-            prompt = load_chat_prompt(answerer_prompt_path, model_input)
-            response = llm.chat(prompt)
+            prompt = load_chat_prompt(self.answerer_prompt_path, model_input)
+            response = self.llm.chat(prompt)
             generated_answer = response.message.content
             self._update_token_usage(total_tokens, response.raw.usage)
 

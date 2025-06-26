@@ -57,9 +57,8 @@ experiment:
 
     - name: "Groundedness Pro"
       entry_point: "metrics.groundedness_pro_metric.GroundednessProMetric"
-      connections:
-        azure_ai_project: "azure_ai_project"
-        azure_tenant_id: "${AZURE_TENANT_ID}"
+      azure_ai_project: "azure_ai_project"
+      azure_tenant_id: "${AZURE_TENANT_ID}"
       mapping:
         query: "dataset.question"
         response: "model.answer"

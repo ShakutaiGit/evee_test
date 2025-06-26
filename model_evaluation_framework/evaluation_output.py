@@ -11,6 +11,7 @@ class EvaluationOutput:
     inference_output: InferenceOutput
     metrics: Dict[str, Dict[str, Any]]
     system_metrics: Dict[str, Dict[str, Any]]
+    model_display_name: str
     metadata: Dict[str, Any]
 
     def to_dict(self) -> Dict[str, Any]:
@@ -19,6 +20,7 @@ class EvaluationOutput:
             **self.inference_output.to_dict(),
             "metrics": self.metrics,
             "system_metrics": self.system_metrics,
+            "model_display_name": self.model_display_name,
             "metadata": self.metadata
         }
 

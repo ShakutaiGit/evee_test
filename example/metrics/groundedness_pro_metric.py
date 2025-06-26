@@ -31,14 +31,15 @@ class GroundednessProMetric:
             
         return credential
 
-    def __init__(self, azure_ai_project, azure_tenant_id):
+    def __init__(self, connections_registry, azure_ai_project, azure_tenant_id):
         """Initialize Groundedness Pro metric."""
         self.logger = setup_logger(self.__class__.__module__)
 
         try:
-            subscription_id = azure_ai_project.subscription_id
-            resource_group_name = azure_ai_project.resource_group_name
-            project_name = azure_ai_project.project_name
+            connection = connections_registry[azure_ai_project]
+            subscription_id = connection.subscription_id
+            resource_group_name = connection.resource_group_name
+            project_name = connection.project_name
 
             credentials = self.authenticate(azure_tenant_id)
 

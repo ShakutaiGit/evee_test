@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any, Dict
 
 from llama_index.llms.azure_openai import AzureOpenAI
+from model_evaluation_framework.base_model import model
 from prompt_template.prompt_loader import load_chat_prompt
 
-from model_evaluation_framework import BaseModel
 from openai import RateLimitError
 from tenacity import (
     retry,
@@ -16,39 +16,39 @@ from tenacity import (
     wait_exponential,
 )
 
-class BaseLineQuestionWithContextAnswerGenerator(BaseModel):
-    """Class to generate baseline answer for evaluation."""
-    @retry(
-        retry=retry_if_exception_type(RateLimitError),
-        wait=wait_exponential(multiplier=1, max=300),
-        reraise=True,
-    )
-    def infer(
-        self, input: Dict[str, Any], connections_registry: Dict[str, Any], **kwargs
-    ) -> Dict[str, Any]:
-        self.logger.debug("Generating answer for question with context")
-        chat_connection = connections_registry[kwargs.get("chat_connection")]
 
-        llm = AzureOpenAI(
+@model()
+class BaseLineQuestionWithContextAnswerGenerator:
+    """Class to generate baseline answer for evaluation."""
+
+    def __init__(self, connections_registry: Dict[str, Any], prompt, chat_connection, temperature, max_tokens):
+        self.prompt = prompt
+        chat_connection = connections_registry[chat_connection]
+
+        self.llm = AzureOpenAI(
             model=chat_connection.deployment,
             deployment_name=chat_connection.name,
             api_key=chat_connection.api_key,
             endpoint=chat_connection.endpoint,
             api_version=chat_connection.api_version,
-            temperature=kwargs.get("temperature", 1),
-            max_tokens=kwargs.get("max_tokens", 4000),
+            temperature=temperature,
+            max_tokens=max_tokens,
         )
 
-        template_path = (Path(__file__).parent /(kwargs.get("prompt") + ".j2")).resolve()
+    @retry(
+        retry=retry_if_exception_type(RateLimitError),
+        wait=wait_exponential(multiplier=1, max=300),
+        reraise=True,
+    )
+    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
+        template_path = (Path(__file__).parent /(self.prompt + ".j2")).resolve()
         inputs = {
             "context": input.get("context"),
             "question": input.get("question")
         }
 
         prompt = load_chat_prompt(template_path, inputs)
-        response = llm.chat(prompt)
-
-        self.logger.debug("Answer generation completed successfully")
+        response = self.llm.chat(prompt)
 
         return {
             "answer": response.message.content,

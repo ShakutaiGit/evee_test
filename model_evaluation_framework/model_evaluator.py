@@ -50,15 +50,6 @@ class ModelEvaluator(ABC):
         # Load configuration
         self.config = self._load_config(config_path)
 
-        # register models
-        self.models_registry = {}
-        self.logger.info("Initializing model evaluator with configuration")
-        if not self.config.experiment.models:
-            self.logger.warning("No models found in configuration. Proceeding without models.")
-        else:
-            for model in self.config.experiment.models:
-                self._register_model(model)
-
         # register connections
         self.connections_registry = {}
         self.logger.info("Initializing model evaluator with connections")
@@ -67,6 +58,15 @@ class ModelEvaluator(ABC):
         else:
             for connection in self.config.experiment.connections:
                 self.connections_registry[connection.name] = connection
+
+        # register models
+        self.models_registry = {}
+        self.logger.info("Initializing model evaluator with configuration")
+        if not self.config.experiment.models:
+            self.logger.warning("No models found in configuration. Proceeding without models.")
+        else:
+            for model in self.config.experiment.models:
+                self._register_model(model)
 
         # register metrics
         self.metrics_registry = {}
@@ -104,17 +104,8 @@ class ModelEvaluator(ABC):
             if self.metrics_registry.get(metric_name):
                 raise ValueError(f"Metric {metric_name} is already registered. Each metric must have a unique name.")
 
-            # Replace the connections section in the metric config with connection objects
-            if metric_dict.get("connections"):
-                for key, value in metric_dict["connections"].items():
-                    connection = self.connections_registry.get(value)
-                    metric_dict[key] = connection
-
-                del metric_dict["connections"]
-
-            metric_instance = self._load_metric(metric_dict)
-
             # Add metric to registry
+            metric_instance = self._load_class(metric_dict['entry_point'], metric_dict, BaseMetric)
             self.metrics_registry[metric_name] = metric_instance
             self.logger.debug(f"Metric {metric_name} registered successfully")
         except Exception:
@@ -154,82 +145,42 @@ class ModelEvaluator(ABC):
         """
         self.logger.debug(f"Registering model: {model.entry_point}")
 
-        # Load the model function from the entry point
-        loaded_model = self._load_model(model)
-
         # Generate all combinations of arguments for the model
-        model_args = self._generate_args_combinations(model)
+        arg_combinations = self._generate_args_combinations(model)
 
-        # Add model to self.models_registry
-        self._add_simplified_name_suffix(model_args)
-        self.models_registry[model.name] = { "model": loaded_model, "config": model, "args": model_args }
-        self.logger.info(f"Model {model.entry_point} registered successfully")
+        # Add model combinations to self.models_registry
+        combination_by_name = self._simplify_combination_names(model["name"], arg_combinations)
+        for simplified_name, args in combination_by_name.items():
+            loaded_model = self._load_class(model.entry_point, args, BaseModel)
+            self.models_registry[simplified_name] = {"model": loaded_model, "config": model, "args": args}
+            self.logger.info(f"Model {model.entry_point} registered successfully")
 
-    def _load_model(self, model: Dict) -> tuple[Callable, Any]:
-        """Load model by key from the configuration.
-
-        Args:
-            model: model configuration dictionary
-
-        Returns:
-            Loaded model function
-
-        Raises:
-            ValueError: If model not found in configuration
-            ImportError: If module or function cannot be imported
-        """
-
-        self.logger.debug(f"Loading model: {model.entry_point}")
-        # Split into module path and function name
-        module_parts = model.entry_point.split('.')
-        function_name = module_parts[-1]
-        module_path = '.'.join(module_parts[:-1])
-
-        # Import the module, get the function and call it
-        # with the provided arguments
-        try:
-            module = importlib.import_module(module_path)
-            model_func = getattr(module, function_name)
-            return model_func()
-        except (ImportError, AttributeError) as e:
-            error_msg = f"Failed to load model from {model.entry_point}: {str(e)}"
-            self.logger.exception(error_msg)
-            raise ImportError(error_msg)
-
-    def _load_metric(self, metric_config: Dict) -> BaseMetric:
-        """Load a custom metric by configuration.
+    def _load_class(self, entry_point: str, init_args: dict, base_class: type):
+        """Dynamically load and instantiate a class from entry point.
 
         Args:
-            metric_config: Metric Config
+            entry_point: Full module path to class
+            init_args: Arguments to pass to the class constructor
+            base_class: Expected superclass to validate against
 
         Returns:
-            Initialized metric instance
-
-        Raises:
-            ValueError: If entry_point is missing
-            ImportError: If module or class cannot be imported
+            Instantiated class
         """
-        if 'entry_point' not in metric_config:
-            raise ValueError(f"Metric {metric_config['name']} requires 'entry_point' configuration")
-
         try:
-            # Load custom metric class from entry_point
-            module_parts = metric_config['entry_point'].split('.')
+            module_parts = entry_point.split('.')
             class_name = module_parts[-1]
             module_path = '.'.join(module_parts[:-1])
 
             module = importlib.import_module(module_path)
-            metric_class = getattr(module, class_name)
+            cls = getattr(module, class_name)
 
-            if not issubclass(metric_class, BaseMetric):
-                raise ValueError(
-                    f"Metric class {class_name} must inherit from BaseMetric"
-                )
+            if not issubclass(cls, base_class):
+                raise ValueError(f"Class {class_name} must inherit from {base_class.__name__}")
 
-            return metric_class(metric_config)
+            return cls(init_args, self.connections_registry)
 
         except (ImportError, AttributeError) as e:
-            raise ImportError(f"Failed to load metric {metric_config['name']}: {str(e)}")
+            raise ImportError(f"Failed to load class from {entry_point}: {str(e)}")
 
     def _generate_args_combinations(self, model_config: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Generate all combinations of arguments for the model.
@@ -276,46 +227,57 @@ class ModelEvaluator(ABC):
             return values
         return "_".join(extract_values(d))
 
-    def _add_simplified_name_suffix(self, configs):
+    def _simplify_combination_names(self, model_name, args_combinations):
         """
-        Generates a unique, simplified name for each config based on the values that differ between them. 
-        This name is later used to display human-readable run names.
+        Generates a unique, simplified name for each config combination based on the values that differ between them.
 
         Example:
-        Given the following configs:
+        Given the following args_combinations:
             {"prompt": "prompt1", "temp": 1, "limit": 100}
             {"prompt": "prompt2", "temp": 1, "limit": 100}
+        
+        And model_name = "baseline",
+        The method will return a dictionary with simplified names as keys and the args_combinations as values:
+            {
+                "baseline_prompt1": {"prompt": "prompt1", "temp": 1, "limit": 100},
+                "baseline_prompt2": {"prompt": "prompt2", "temp": 1, "limit": 100}
+            }
 
-        The method will add the following "__simplified_name_suffix" field:
-            "__simplified_name_suffix": "prompt1" for the first config
-            "__simplified_name_suffix": "prompt2" for the second config
+        In this case, the only field that differs between the combinations is "prompt," so the simplified names are based on that field.
 
-        In this case, the only field that differs between the configs is "prompt," so the simplified names are based on that field.
+        Returns:
+            Dict[str, Dict]: Dictionary where keys are simplified names and values are the corresponding args combinations.
         """
-        if not configs:
-            return []
+        if not args_combinations:
+            return {}
+
         # Identify keys that vary across configs
         varying_keys = set()
-        for key in configs[0].keys():
+        for key in args_combinations[0].keys():
             values = set()
-            for config in configs:
-                value = config.get(key)
+            for args in args_combinations:
+                value = args.get(key)
                 value = value if not isinstance(
                     value, dict) else self._flatten_dict_values(value)
                 values.add(value)
             if len(values) > 1:
                 varying_keys.add(key)
-        # Generate identifiers and inject name and identifier
-        for config in configs:
+
+        # Generate identifiers and create result dictionary
+        result = {}
+        for args in args_combinations:
             values = []
             for key in sorted(varying_keys):
-                value = config.get(key)
+                value = args.get(key)
                 value = str(value) if not isinstance(
                     value, dict) else self._flatten_dict_values(value)
                 values.append(value)
-            simplified_name_suffix = "_".join(values)
-            config['__simplified_name_suffix'] = simplified_name_suffix
-        return configs
+            suffix = "_".join(values)
+
+            simplified_name = f"{model_name}_{suffix}" if suffix else model_name
+            result[simplified_name] = args
+
+        return result
 
     def _create_experiment_dir(self) -> Path:
         """Create and return the experiment directory name with version and timestamp.
@@ -334,7 +296,7 @@ class ModelEvaluator(ABC):
 
         return output_path
 
-    def _evaluate_record(self, record: Dict[str, Any], model_name: str, model: Any, **kwargs) -> EvaluationOutput:
+    def _evaluate_record(self, record: Dict[str, Any], model_name: str, model_display_name:str, model: Any, **kwargs) -> EvaluationOutput:
         """Infer output for a record and compute its metrics.
 
         Args:
@@ -357,6 +319,7 @@ class ModelEvaluator(ABC):
             inference_output=model_output,
             metrics=metrics,
             system_metrics=system_metrics,
+            model_display_name=model_display_name,
             metadata={"experiment_version": self.config.experiment.version}
         )
 
@@ -366,23 +329,15 @@ class ModelEvaluator(ABC):
         Returns:
             Unique run ID
         """
-        suffix = args["__simplified_name_suffix"]
-
-        remaining_chars = self._FILE_NAME_LENGTH_LIMIT - len(model_name)
-        if remaining_chars < 0:
-            model_name = model_name[:self._FILE_NAME_LENGTH_LIMIT]
-            remaining_chars = 0
-
-        if len(suffix) > remaining_chars:
-            # If suffix is too long, replace it with an 8 character hash
+        name_too_long = len(model_name) > self._FILE_NAME_LENGTH_LIMIT
+        if name_too_long:
+            trimmed_name = model_name.split('_')[0] if '_' in model_name else model_name[:self._FILE_NAME_LENGTH_LIMIT]
             json_str = json.dumps(args, sort_keys=True, separators=(',', ':'))
-            suffix = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
-
-        suffix = f"_{suffix}" if suffix else ""
-        run_id = f"{model_name}{suffix}"
+            hashed_suffix = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
+            model_name = f"{trimmed_name}_{hashed_suffix}"
 
         # clean to ensure valid file name
-        return re.sub(r'[/:*?"<>|]', '_', run_id)
+        return re.sub(r'[/:*?"<>|]', '_', model_name)
 
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.
@@ -408,7 +363,7 @@ class ModelEvaluator(ABC):
             evaluation_output: Evaluation output object containing the model inference result and metrics
         """
         unique_run_id = self._generate_unique_run_id(
-            model_name=evaluation_output.inference_output.model_name,
+            model_name=evaluation_output.model_display_name,
             args=evaluation_output.inference_output.args
         )
 
@@ -477,11 +432,10 @@ class ModelEvaluator(ABC):
             Evaluation result for the record
         """
         try:
-            output = model.infer(
-                input=record, connections_registry=self.connections_registry, **kwargs)
+            output = model.infer(input=record)
             self.logger.debug(f"Model output: {output}")
         except Exception:
-            self.logger.exception(f"Inference failed for {model_name} with args {kwargs}")
+            self.logger.exception(f"Inference failed for '{model_name}' with args {kwargs}")
             raise
 
         return InferenceOutput(
@@ -534,7 +488,7 @@ class ModelEvaluator(ABC):
         all_futures = []
 
         # Calculate total number of tasks for progress bar
-        total_tasks = len(dataset) * sum(len(self.models_registry[model]["args"]) for model in self.models_registry)
+        total_tasks = len(dataset) * len(self.models_registry)
 
         # Create progress bar
         progress_bar = tqdm(total=total_tasks, desc="✨ Evaluating records", unit="record")
@@ -546,21 +500,22 @@ class ModelEvaluator(ABC):
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             # Submit a task to the executor for every combination of model and record in the dataset
-            for model_name in self.models_registry.keys():
-                model_instance = self.models_registry[model_name]["model"]
-                model_args_combinations = self.models_registry[model_name]["args"]
+            for model in self.models_registry.keys():
+                model_name = self.models_registry[model]["config"]["name"]
+                model_instance = self.models_registry[model]["model"]
+                model_args = self.models_registry[model]["args"]
 
-                for model_args in model_args_combinations:
-                    for row in dataset.itertuples(index=False):
-                        self.logger.debug(f"Submitting evaluation task for record with model: {model_name}, and args: {model_args}")
-                        future = executor.submit(
-                            self._evaluate_record,
-                            record=row._asdict(),
-                            model_name=model_name,
-                            model=model_instance,
-                            **model_args
-                        )
-                        all_futures.append(future)
+                for row in dataset.itertuples(index=False):
+                    self.logger.debug(f"Submitting evaluation task for record with model: {model_name}, and args: {model_args}")
+                    future = executor.submit(
+                        self._evaluate_record,
+                        record=row._asdict(),
+                        model_name=model_name,
+                        model_display_name=model,
+                        model=model_instance,
+                        **model_args
+                    )
+                    all_futures.append(future)
 
             # Wait for all futures to complete with progress bar
             for future in as_completed(all_futures):

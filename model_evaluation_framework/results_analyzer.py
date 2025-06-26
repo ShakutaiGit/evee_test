@@ -79,9 +79,6 @@ class ResultsAnalyzer:
                             "model_name": evaluation_dict["model_name"]
                         }
 
-                    # Remove system tags that were added by the framework
-                    tags = {k: v for k, v in tags.items() if not k.startswith('__')}
-
                     # Group metrics
                     for metric_name, scores in evaluation_dict["metrics"].items():
                         if scores is None:
