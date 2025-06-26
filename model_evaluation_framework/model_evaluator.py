@@ -35,7 +35,7 @@ class ModelEvaluator(ABC):
     """Main evaluator class for assessing AI models."""
     _FILE_NAME_LENGTH_LIMIT = 240
 
-    def __init__(self, config_path: str = 'config.yaml', env_path: str = '.env'):
+    def __init__(self, config_path: str = 'config.yaml', env_path: str = '.env', load_config_only: bool = False) -> None:
         """Initialize the evaluator with optional config path.
 
         Args:
@@ -49,6 +49,9 @@ class ModelEvaluator(ABC):
 
         # Load configuration
         self.config = self._load_config(config_path)
+        
+        if load_config_only:
+            return
 
         # register connections
         self.connections_registry = {}
@@ -83,7 +86,7 @@ class ModelEvaluator(ABC):
             metrics_registry=self.metrics_registry,
             output_dir=self._current_experiment_dir,
             experiment_name=self.config.experiment.name,
-            log_to_aml=self.config.experiment.log_metrics_to_azure_ml
+            azure_ml_config=self.config.experiment.azure_ml
         )
 
         # Initialize a lock map for thread safety when saving results
@@ -444,7 +447,7 @@ class ModelEvaluator(ABC):
             record=record,
             args=kwargs)
 
-    def load_dataset(self, dataset_config) -> pd.DataFrame:
+    def load_dataset(self, dataset_config: Config = None, dataset_path:str = None) -> pd.DataFrame:
         """Return dataset as a pandas DataFrame.
 
         Args:
@@ -453,9 +456,10 @@ class ModelEvaluator(ABC):
         Returns:
             pd.DataFrame: Loaded dataset as a pandas DataFrame
         """
+        if dataset_path == None:
+            dataset_path = self._current_dir / dataset_config.path
 
-        dataset_path = self._current_dir / dataset_config.path
-        self.logger.debug(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
+        self.logger.info(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
 
         # load the dataset based on its type
         try:

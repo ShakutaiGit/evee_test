@@ -3,7 +3,7 @@ import numpy as np
 from azure.ai.evaluation import GroundednessProEvaluator
 from model_evaluation_framework.base_metric import metric
 from model_evaluation_framework.logger import setup_logger
-from azure.identity import AzureCliCredential, InteractiveBrowserCredential
+from azure.identity import AzureCliCredential, InteractiveBrowserCredential, ManagedIdentityCredential, ChainedTokenCredential
 from azure.ai.evaluation import AzureAIProject
 
 @metric()
@@ -19,16 +19,17 @@ class GroundednessProMetric:
         Returns:
             An authenticated credential object.
         """
-        scope = "https://management.azure.com/.default"
         try:
-            credential = AzureCliCredential(tenant_id=azure_tenant_id)
-            credential.get_token(scope)
-            self.logger.debug("Successfully authenticated using Azure CLI credential")
+            self.logger.info("Attempting to authenticate using CLI Credential, Managed Identity, or Interactive Browser Credential")
+            credential = ChainedTokenCredential(
+                AzureCliCredential(tenant_id=azure_tenant_id),
+                ManagedIdentityCredential(tenant_id=azure_tenant_id),
+                InteractiveBrowserCredential(tenant_id=azure_tenant_id)
+            )
+            credential.get_token("https://management.azure.com/.default")
         except Exception as e:
-            self.logger.warning("Azure CLI credential failed, falling back to InteractiveBrowserCredential")
-            credential = InteractiveBrowserCredential(tenant_id=azure_tenant_id)
-            credential.get_token(scope)
-            
+            self.logger.exception("Failed to authenticate using Azure credentials")
+            raise e
         return credential
 
     def __init__(self, connections_registry, azure_ai_project, azure_tenant_id):
@@ -51,7 +52,7 @@ class GroundednessProMetric:
             
             self.logger.info("Groundedness Pro metric initialized.")
         except Exception as e:
-            self.logger.exception(f"Failed to initialize Groundedness Pro metric")
+            self.logger.exception("Failed to initialize Groundedness Pro metric")
             raise e
 
     def compute(self, query: str, response: str, context: str) -> Dict[str, Any]:

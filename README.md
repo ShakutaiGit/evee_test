@@ -9,7 +9,7 @@ Just give it:
 1. A list of models you want to test
 1. The metrics you care about
 
-**Evee** runs the models, scores them, and gives you a clear report - locally (fast and multi-threaded) or on Azure ML (for large datasets, coming soon).
+**Evee** runs the models, scores them, and gives you a clear report - locally (fast and multi-threaded) or on Azure ML (for large datasets or parallel experiment executions).
 
 At the end, you'll get an easy comparison of all results to help you pick the best model for deployment.
 
@@ -43,7 +43,8 @@ $ cd src/example
 $ az login --tenant <your-tnenat-id-comes-here> # authentication is required for submitting metrics results to azure ml, and also to evaluate Azure AI Foundry Groundedness Pro metric
 $ make help       # this will show you a list of supported commands in `Makefile`, you can always tweak that for you need.
 $ make setup      # this will create a virtual environment inside `/src/example/.venv` and install all of the experiment dependencies along with framework.
-$ make run_local  # this will execute evaluation process locally on your machine, for large scale you can use Azure ML Compute Instance, or use make run_aml to execute remotely on Azure ML Compute Cluster (WIP)
+$ make run_local  # this will execute evaluation process locally on your machine.
+$ make run_aml    # this will execute evaluation process on a compute cluster inside Azure ML.
 ```
 5. Copy the URL to Azure ML experiment provided by the framework output to view and compare experiment results in a dashboard view.
 6. Generate experiment analysis report - WIP
@@ -64,16 +65,15 @@ Example of an experiment comparison dashboard:
    - Support batch processing - split large datasets into smaller runs
    - Cache row-level model inference results for cost and efficiency - WIP
 2. **Experiment Execution**
-   - Support local execution (with debugging) and cloud execution
+   - Support local execution (with debugging) and remote cloud execution on Azure ML compute cluster.
    - Multi-threading support for maximum machine utilization
    - Support for parallel job runs with different model and it's parameter combinations:
      - Model Hyperparameters tuning
      - Different underlying models (Generative models like GPT4, GPT4.1, Phi4, Specific Vision model, Specific Audio Model, etc.)
      - Different model inference architectures (Plain model inference, RAG based, Agent Based, etc.) 
      - Prompt Engineering strategies
-   - Support for scalable remote execution on Azure ML with dataset mini batches - WIP
    - CLI with basic commands - WIP
-   - Experiment scaffolding - WIP
+   - Experiment, Generator and Metric scaffolding - WIP
 3. **Configuration Management**
    - Experiment configuration with all combinations:
      - Name and version
@@ -120,10 +120,10 @@ experiment:
   name: "Question answering"                                        # Experiment identifier
   version: "1.0"                                                    # For tracking changes
   description: "Comparing different models for question answering"  # Purpose and scope
-  log_metrics_to_azure_ml: true                                     # Enable Azure ML metric logging
   output_path: "experiment/output"                                  # Results directory
   max_workers: "${MAX_WORKERS}"                                     # Parallel processing (taken from the .env file)
 
+  azure_ml:     # Azure ML remote evaluation settings and experiment logging
   dataset:      # ground truth dataset details
   models:       # array of models to evaluate
   metrics:      # array of evaluation metrics
@@ -137,7 +137,7 @@ experiment:
   dataset:
     - name: "qna_sample"              # dataset identifier
       type: "jsonl"                   # supported types - jsonl, csv
-      path: "path/to/dataset.jsonl"   # relative path to the dataset
+      path: "path/to/dataset.jsonl"   # relative path to the dataset, or Datastore URI (azureml://...) from Azure ML if your dataset is already uploaded and you don't want a copy on your machine
 ```
 **Model Configuration**
 
@@ -288,11 +288,35 @@ class EmbeddingDistance:
         }
 ```
 
+
+**Azure ML Configuration**
+
+```yaml
+azure_ml:
+    log_enabled: true # if true experiment results including inference, ground truth, metrics and code will be logged to Azure ML workspace
+    workspace: # optional if log_enabled is false and running locally
+      tenant_id: "${AZURE_ML_TENANT_ID}"
+      name: "${AZURE_ML_WORKSPACE_NAME}"
+      resource_group: "${AZURE_ML_RESOURCE_GROUP}"
+      subscription_id: "${AZURE_ML_SUBSCRIPTION_ID}"
+    compute_target: # optional if running locally
+      name: "cpu-cluster"
+      size: "STANDARD_DS3_v2"
+      location: "swedencentral"
+      min_instances: 0
+      max_instances: 4 # setting large scale cluster will allow many experiments execution in parallel (auto scaler)
+      idle_time_before_scale_down: "3600" # in seconds
+      tier: "Dedicated" # or "LowPriority"
+    environment: # optional if running locally
+      name: "SQuAD"
+      version: "1.0.3" # increment this version when the experiment environment or framework changes (docker image, dependencies, etc.)
+```
+
 ### Best Practices
 1. Use descriptive names for models and connections they will be used in the report and in Azure ML dashboard
 1. Store credentials in environment variables
 1. Prepare several datasets (small sample, large sample, and full) with the same schema for easy mappings, small sample will be used for sanity checks during model and metric implementations, large sample for experiment testing (cost effective), and full dataset for final experimentation (most costly). 
 1. For debugging purposes set env var `MAX_WORKERS=1` for production leave it empty to maximize cpu utilization
 1. Choose best metrics for your use case (rouge, blue, llm based etc.) the less the better, too many metrics will get you confused and hard to decide how to progress with your experiments and improve models.
-1. Enable metric logging with `log_metrics_to_azure_ml: true` for experiment tracking (inference, evaluation results with aggregation will always be available in output path).
+1. Enable metric logging with `azure_ml.log_enabled: true` and set `azure_ml.workspace` for experiment tracking (inference, evaluation results with aggregation will always be available in output path).
 1. Compare best model along with the best hyper parameters value by the selected metric (each combination will be in a separate job run).

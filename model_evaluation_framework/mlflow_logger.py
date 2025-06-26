@@ -2,39 +2,81 @@
 
 import os
 import uuid
-from typing import Dict
+from typing import Any, Dict
 
 from azure.ai.ml import MLClient
 import mlflow
-from azure.identity import InteractiveBrowserCredential, AzureCliCredential
+from azure.identity import InteractiveBrowserCredential, AzureCliCredential, ManagedIdentityCredential, ChainedTokenCredential
 from model_evaluation_framework.base_metric import BaseMetric
+from model_evaluation_framework.config import Config
 from model_evaluation_framework.logger import setup_logger
 from model_evaluation_framework.results_analyzer import AnalyzedResults, ResultsAnalyzer
 
 
 class MLflowLogger:
-    """Handles all MLflow communication for metrics logging."""
+    """Handles all MLflow communication for metrics logging."""     
 
-    # TODO: this method is temporarily here, it will be removed when the changes from features/run_on_aml are merged.
-    # instead of using calling it in the init, it will be sent as a parameter to the constructor.
-    def init_ml_client(self) -> MLClient:
-        """Initialize the Azure ML client."""
+    def __init__(self, experiment_name: str, metrics_registry: Dict[str, BaseMetric], azure_ml_config: Dict[str, str]):
+        """Initialize MLflow logger with Azure ML backend.
+
+        Args:
+            experiment_name: Name of the experiment to create
+            metrics_registry: Registry mapping metric names to metric instances
+        """
+        self.logger = setup_logger(self.__class__.__module__)
+        self.azure_ml_config = azure_ml_config
+        credential = self.authenticate()
+        self.ml_client = self.init_ml_client(credential)
+        self.metrics_registry = metrics_registry
+        self.results_analyzer = ResultsAnalyzer(metrics_registry)
+        self._setup_tracking()
+        self._setup_experiment(experiment_name)
+
+        # Shared ID to link all evaluations in this run
+        self.run_id = uuid.uuid4().hex[:8]
+
+    def authenticate(self) -> None:
+        """Authenticate using Azure CLI or Interactive Browser Credential.
+
+        Returns:
+            ChainedTokenCredential: Authenticated Azure credential object
+
+        Raises:
+            Exception: If authentication fails.
+        """
         try:
-            scope = "https://management.azure.com/.default"
-            try:
-                credential = AzureCliCredential(tenant_id=os.environ.get("AZURE_TENANT_ID"))
-                credential.get_token(scope)
-                self.logger.debug("Successfully authenticated using Azure CLI credential")
-            except Exception as e:
-                self.logger.warning("Azure CLI credential failed, falling back to InteractiveBrowserCredential")
-                credential = InteractiveBrowserCredential(tenant_id=os.environ.get("AZURE_TENANT_ID"))
-                credential.get_token(scope)
-    
+            self.logger.info("Attempting to authenticate using CLI Credential, Managed Identity, or Interactive Browser Credential")
+            credential = ChainedTokenCredential(
+                AzureCliCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
+                ManagedIdentityCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
+                InteractiveBrowserCredential(tenant_id=self.azure_ml_config.workspace.tenant_id)
+            )
+            credential.get_token("https://management.azure.com/.default")
+            
+            self.logger.info("Authentication successful")
+            return credential
+        except Exception as e:
+            self.logger.exception("Failed to authenticate using Azure credentials")
+            raise e
+
+    def init_ml_client(self, credential: ChainedTokenCredential) -> MLClient:
+        """Initialize the Azure ML client.
+        
+        Args:
+            credential: Authenticated Azure credential object
+            
+        Returns:
+            MLClient: Initialized Azure ML client
+            
+        Raises:
+            Exception: If client initialization fails
+        """
+        try:
             ml_client = MLClient(
                 credential=credential,
-                subscription_id=os.environ.get("AZURE_SUBSCRIPTION_ID"),
-                resource_group_name=os.environ.get("AZURE_RESOURCE_GROUP_NAME"),
-                workspace_name=os.environ.get("AZURE_ML_WORKSPACE_NAME")
+                subscription_id=self.azure_ml_config.workspace.subscription_id,
+                resource_group_name=self.azure_ml_config.workspace.resource_group,
+                workspace_name=self.azure_ml_config.workspace.name
             )
         
             self.logger.debug("Azure ML Client initialized successfully")
@@ -44,38 +86,14 @@ class MLflowLogger:
             self.logger.exception("Failed to initialize Azure ML Client")
             raise e
 
-    def __init__(self, experiment_name: str, metrics_registry: Dict[str, BaseMetric], ml_client : MLClient = None):
-        """Initialize MLflow logger with Azure ML backend.
-
-        Args:
-            experiment_name: Name of the experiment to create
-            metrics_registry: Registry mapping metric names to metric instances
-        """
-        self.logger = setup_logger(self.__class__.__module__)
-        self.ml_client = self.init_ml_client()
-        self.metrics_registry = metrics_registry
-        self.results_analyzer = ResultsAnalyzer(metrics_registry)
-        self._setup_tracking()
-        self._setup_experiment(experiment_name)
-
-        # Shared ID to link all evaluations in this run
-        self.run_id = uuid.uuid4().hex[:8]
-
     def _setup_tracking(self) -> None:
-        """Configure MLflow to use Azure ML tracking."""
-        env_vars = {
-            "AZURE_SUBSCRIPTION_ID": os.environ.get("AZURE_SUBSCRIPTION_ID"),
-            "AZURE_RESOURCE_GROUP_NAME": os.environ.get("AZURE_RESOURCE_GROUP_NAME"),
-            "AZURE_ML_WORKSPACE_NAME": os.environ.get("AZURE_ML_WORKSPACE_NAME"),
-        }
-
-        missing_vars = [key for key, value in env_vars.items() if not value]
-        if missing_vars:
-            raise RuntimeError(f"Missing required environment variables: {', '.join(missing_vars)}")
-
+        """Configure MLflow to use Azure ML tracking.
+        
+        Raises:
+            Exception: If MLflow tracking setup fails
+        """
         try:
-            workspace = self.ml_client.workspaces.get(os.environ.get("AZURE_ML_WORKSPACE_NAME"))
-            # Configure MLflow to use Azure ML tracking
+            workspace = self.ml_client.workspaces.get(self.azure_ml_config.workspace.name)
             mlflow.set_tracking_uri(workspace.mlflow_tracking_uri)
             self.logger.info("Successfully configured MLflow tracking with Azure ML")
         except Exception:
@@ -87,6 +105,9 @@ class MLflowLogger:
 
         Args:
             experiment_name: Name of the experiment to create
+            
+        Raises:
+            Exception: If there's an error creating or getting the experiment
         """
         try:
             experiment = mlflow.get_experiment_by_name(experiment_name)

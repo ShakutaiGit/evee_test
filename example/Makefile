@@ -24,6 +24,11 @@ run_local: ## 🏃‍♂️ Run experiment locally
 	&& source .venv/bin/activate \
 	&& uv run python -m model_evaluation_framework.evaluate_locally --config experiment/config.yaml --env example/.env
 
+run_aml: ## 🏃‍♂️ Run experiment remotely on Azure ML Compute Cluster
+	$(call target_title, "running experiment remotely on Azure ML Compute Cluster") \
+	&& source .venv/bin/activate \
+	&& uv run python -m model_evaluation_framework.evaluate_on_aml --config experiment/config.yaml --env example/.env --stream-logs True
+
 setup: ## 🛠️ Setup environment
 	$(call target_title, "setting up environment") \
 	&& uv sync

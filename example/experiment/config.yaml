@@ -4,8 +4,26 @@ experiment:
   version: "1.0"
   description: "Stanford Question Answering Dataset (SQuAD) is a reading comprehension dataset, consisting of questions posed by crowdworkers on a set of Wikipedia articles, where the answer to every question is a segment of text, or span, from the corresponding reading passage, or the question might be unanswerable."
   output_path: "experiment/output"
-  log_metrics_to_azure_ml: true
   max_workers: "${MAX_WORKERS}"
+
+  azure_ml:
+    log_enabled: true
+    workspace: # optional if log_enabled is false and running locally
+      tenant_id: "${AZURE_ML_TENANT_ID}"
+      name: "${AZURE_ML_WORKSPACE_NAME}"
+      resource_group: "${AZURE_ML_RESOURCE_GROUP}"
+      subscription_id: "${AZURE_ML_SUBSCRIPTION_ID}"
+    compute_target: # optional if running locally
+      name: "cpu-cluster"
+      size: "STANDARD_DS3_v2"
+      location: "swedencentral"
+      min_instances: 0
+      max_instances: 4
+      idle_time_before_scale_down: "3600"
+      tier: "Dedicated" # or "LowPriority"
+    environment: # optional if running locally
+      name: "SQuAD"
+      version: "1.0.3" # increment this version when the environment changes (docker image, dependencies, etc.)
 
   models:
     - name: "baseline"
@@ -32,12 +50,14 @@ experiment:
         - chat_connection: ["gpt-4.1-mini"]
 
   dataset:
-    name: "SQuAD-sample"
+    name: "SQuAD_sample"
     type: "jsonl"
+    version: "1.0.1"
     path: "experiment/data/sample_dataset.jsonl"
 
     #name: "SQuAD-full"
     #type: "jsonl"
+    #version: "1.0.0"
     #path: "example/experiment/data/full_dataset.jsonl"
 
   metrics:
