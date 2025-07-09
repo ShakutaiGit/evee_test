@@ -4,6 +4,9 @@ few shot question answering with context
 
 from pathlib import Path
 from typing import Any, Dict
+import os
+
+import mlflow
 
 from llama_index.llms.azure_openai import AzureOpenAI
 from prompt_template.prompt_loader import load_chat_prompt
@@ -21,6 +24,8 @@ class FewShotQuestionWithContextAnswerGenerator:
     """Class to generate answer for evaluation using few shots."""
     
     def __init__(self, connections_registry: Dict[str, Any], chat_connection: str, prompt: str, temperature: float = 1, max_tokens: int = 4000):
+        if os.getenv("TRACING_ENABLED", "false").lower() == "true":
+            mlflow.llama_index.autolog()
         self.connections_registry = connections_registry
         chat_connection_obj = connections_registry[chat_connection]
         
@@ -28,7 +33,7 @@ class FewShotQuestionWithContextAnswerGenerator:
             model=chat_connection_obj.deployment,
             deployment_name=chat_connection_obj.name,
             api_key=chat_connection_obj.api_key,
-            endpoint=chat_connection_obj.endpoint,
+            azure_endpoint=chat_connection_obj.endpoint,
             api_version=chat_connection_obj.api_version,
             temperature=temperature,
             max_tokens=max_tokens,

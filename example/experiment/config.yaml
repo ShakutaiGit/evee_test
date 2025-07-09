@@ -8,7 +8,8 @@ experiment:
 
   azure_ml:
     log_enabled: true
-    workspace: # optional if log_enabled is false and running locally
+    mlflow_tracking_uri: # leave empty for azure ml tracking server or set to your mlflow server
+    workspace: # optional if log_enabled is false and running locally or if using a different tracking server
       tenant_id: "${AZURE_ML_TENANT_ID}"
       name: "${AZURE_ML_WORKSPACE_NAME}"
       resource_group: "${AZURE_ML_RESOURCE_GROUP}"
@@ -32,22 +33,14 @@ experiment:
         - prompt: [baseline]
         - temperature: [1]
         - max_tokens: [4000]
-        - chat_connection: ["gpt-4.1-mini"]
+        - chat_connection: ["gpt-4.1-mini", "gpt-4.1"]
     - name: "few_shot"
       entry_point: "models.few_shot.few_shot.FewShotQuestionWithContextAnswerGenerator"
       args:
         - temperature: [1]
         - max_tokens: [4000]
-        - chat_connection: ["gpt-4.1-mini"]
+        - chat_connection: ["gpt-4.1-mini", "gpt-4.1"]
         - prompt: ["single_shot","few_shot"]
-    - name: "reviewer"
-      entry_point: "models.reviewer.reviewer.QuestionWithContextAnswerUsingReviewer"
-      args:
-        - prompt_answerer: ["answerer"]
-        - prompt_reviewer: ["reviewer"]
-        - temperature: [1]
-        - max_tokens: [4000]
-        - chat_connection: ["gpt-4.1-mini"]
 
   dataset:
     name: "SQuAD_sample"
@@ -75,14 +68,14 @@ experiment:
         response: "model.answer"
         ground_truth: "dataset.ground_truth"
 
-    - name: "Groundedness Pro"
-      entry_point: "metrics.groundedness_pro_metric.GroundednessProMetric"
-      azure_ai_project: "azure_ai_project"
-      azure_tenant_id: "${AZURE_TENANT_ID}"
+    - name: "LLM Judge"
+      entry_point: "metrics.llm_judge_metric.LLMJudgeMetric"
+      connections_registry: "connections"
+      chat_connection: "gpt-4.1-mini"
+      temperature: 0
       mapping:
-        query: "dataset.question"
         response: "model.answer"
-        context: "dataset.context"
+        ground_truth: "dataset.ground_truth"
 
     - name: "Token Usage"
       entry_point: "metrics.token_usage_metric.TokenUsageMetric"
@@ -90,13 +83,14 @@ experiment:
         token_usage: "model.token_usage"
 
   connections:
-    - name: "azure_ai_project"
-      subscription_id: "${AZURE_SUBSCRIPTION_ID}"
-      resource_group_name: "${AZURE_RESOURCE_GROUP_NAME}"
-      project_name: "${AZURE_AI_PROJECT_NAME}"
-
     - name: "gpt-4.1-mini"
       deployment: "gpt-4.1-mini"
+      api_version: "2024-12-01-preview"
+      api_key: "${AZURE_OPENAI_API_KEY}"
+      endpoint: "${AZURE_OPENAI_ENDPOINT}"
+
+    - name: "gpt-4.1"
+      deployment: "gpt-4.1"
       api_version: "2024-12-01-preview"
       api_key: "${AZURE_OPENAI_API_KEY}"
       endpoint: "${AZURE_OPENAI_ENDPOINT}"

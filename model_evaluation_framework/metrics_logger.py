@@ -54,7 +54,7 @@ class MetricsLogger:
             with open(output_path, "w") as f:
                 json.dump(results.to_dict(), f, indent=2)
 
-            self.logger.info(f"Analyzed Results Summary\n"
+            self.logger.info(f"Analyzed Results Summary for run if {results.run_id}\n"
                              f"Tags: {results.tags} \n"
                              f"Aggregated Metrics: {results.aggregated_metrics} \n"
                              f"Saved to: {output_path}")

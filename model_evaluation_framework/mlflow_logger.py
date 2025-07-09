@@ -2,7 +2,7 @@
 
 import os
 import uuid
-from typing import Any, Dict
+from typing import Dict
 
 from azure.ai.ml import MLClient
 import mlflow
@@ -23,6 +23,7 @@ class MLflowLogger:
             experiment_name: Name of the experiment to create
             metrics_registry: Registry mapping metric names to metric instances
         """
+        os.environ["MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT"] = "1"
         self.logger = setup_logger(self.__class__.__module__)
         self.azure_ml_config = azure_ml_config
         credential = self.authenticate()
@@ -31,9 +32,10 @@ class MLflowLogger:
         self.results_analyzer = ResultsAnalyzer(metrics_registry)
         self._setup_tracking()
         self._setup_experiment(experiment_name)
+        
+        # Shared id to link all evaluations in this execution
+        self.execution_id = uuid.uuid4().hex[:8] 
 
-        # Shared ID to link all evaluations in this run
-        self.run_id = uuid.uuid4().hex[:8]
 
     def authenticate(self) -> None:
         """Authenticate using Azure CLI or Interactive Browser Credential.
@@ -93,9 +95,15 @@ class MLflowLogger:
             Exception: If MLflow tracking setup fails
         """
         try:
-            workspace = self.ml_client.workspaces.get(self.azure_ml_config.workspace.name)
-            mlflow.set_tracking_uri(workspace.mlflow_tracking_uri)
-            self.logger.info("Successfully configured MLflow tracking with Azure ML")
+            if self.azure_ml_config.mlflow_tracking_uri:
+                self.tracker_server_type = "custom"
+                mlflow.set_tracking_uri(self.azure_ml_config.mlflow_tracking_uri)
+                self.logger.info(f"Successfully configured MLflow tracking URI: {self.azure_ml_config.mlflow_tracking_uri}")
+            else:
+                self.tracker_server_type = "azure_ml"
+                workspace = self.ml_client.workspaces.get(self.azure_ml_config.workspace.name)
+                mlflow.set_tracking_uri(workspace.mlflow_tracking_uri)
+                self.logger.info("Successfully configured MLflow tracking with Azure ML")
         except Exception:
             self.logger.exception("Failed to setup MLflow tracking")
             raise
@@ -131,11 +139,14 @@ class MLflowLogger:
             Exception: If there's an error logging the results
         """
         try:
-            with mlflow.start_run(run_name=f"{self.run_id}_{results_path.stem}"):
+            with mlflow.start_run(run_id=results.run_id) as run:
                 mlflow.log_artifact(results_path)
-                mlflow.set_tags(results.tags)
+                if self.tracker_server_type == "azure_ml":
+                    mlflow.set_tags(results.tags)
+                else: # custom MLflow server
+                    mlflow.log_params(results.tags)
                 mlflow.log_metrics(results.aggregated_metrics)
-                self.logger.info(f"Successfully logged results to AML: {results_path}")
+            self.logger.info(f"Successfully logged results to AML for run id {results.run_id}")
         except Exception:
             self.logger.exception(f"Failed to log results path '{results_path}' to AML")
             raise

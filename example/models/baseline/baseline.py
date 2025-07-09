@@ -2,8 +2,11 @@
 Baseline question answering with context
 """
 
+import os
 from pathlib import Path
 from typing import Any, Dict
+
+import mlflow
 
 from llama_index.llms.azure_openai import AzureOpenAI
 from model_evaluation_framework.base_model import model
@@ -22,6 +25,9 @@ class BaseLineQuestionWithContextAnswerGenerator:
     """Class to generate baseline answer for evaluation."""
 
     def __init__(self, connections_registry: Dict[str, Any], prompt, chat_connection, temperature, max_tokens):
+        if os.getenv("TRACING_ENABLED", "false").lower() == "true":
+            mlflow.llama_index.autolog()
+        
         self.prompt = prompt
         chat_connection = connections_registry[chat_connection]
 
@@ -29,7 +35,7 @@ class BaseLineQuestionWithContextAnswerGenerator:
             model=chat_connection.deployment,
             deployment_name=chat_connection.name,
             api_key=chat_connection.api_key,
-            endpoint=chat_connection.endpoint,
+            azure_endpoint=chat_connection.endpoint,
             api_version=chat_connection.api_version,
             temperature=temperature,
             max_tokens=max_tokens,

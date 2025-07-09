@@ -10,11 +10,13 @@ from model_evaluation_framework.logger import setup_logger
 
 @dataclass
 class AnalyzedResults:
+    run_id: str
     aggregated_metrics: Dict[str, Any]
     tags: Dict[str, str]
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "run_id": self.run_id,
             "aggregated_metrics": self.aggregated_metrics,
             "tags": self.tags,
         }
@@ -54,7 +56,7 @@ class ResultsAnalyzer:
             results_path: Path to the results file to evaluate
 
         Returns:
-            AggregatedMetrics containing the evaluation results
+            AnalyzedResults: containing aggregated metrics and tags
 
         Raises:
             Exception: If there's an error processing the results file
@@ -65,7 +67,7 @@ class ResultsAnalyzer:
             record_count = 0
             tags = {}
             total_response_time = 0
-
+            
             with open(results_path, "r") as f:
                 for line in f:
                     evaluation_dict = json.loads(line)
@@ -73,6 +75,7 @@ class ResultsAnalyzer:
 
                     # Set tags from first record
                     if record_count == 1:
+                        run_id = evaluation_dict["run_id"]
                         tags = {
                             **evaluation_dict["args"],
                             **evaluation_dict["metadata"],
@@ -119,6 +122,7 @@ class ResultsAnalyzer:
                 all_metrics.update(prefixed)
 
             return AnalyzedResults(
+                run_id=run_id,
                 aggregated_metrics=all_metrics,
                 tags=tags,
             )

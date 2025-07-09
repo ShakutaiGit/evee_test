@@ -1,5 +1,5 @@
 from .f1score_metric import F1ScoreMetric
 from .rouge_metric import RougeMetric
-from .groundedness_pro_metric import GroundednessProMetric
+from .llm_judge_metric import LLMJudgeMetric
 
-__all__ = ["F1ScoreMetric", "RougeMetric", "GroundednessProMetric"]
+__all__ = ["F1ScoreMetric", "RougeMetric", "LLMJudgeMetric"]

@@ -53,7 +53,7 @@ $ make run_aml    # this will execute evaluation process on a compute cluster in
 
 Example of an experiment comparison dashboard:
 
-![AML experiment dashboard](images/aml-experiment-dashboard.jpeg)
+![AML experiment dashboard](images/aml-experiment-dashboard.png)
 
 ## Architecture Diagram
 
@@ -294,7 +294,8 @@ class EmbeddingDistance:
 ```yaml
 azure_ml:
     log_enabled: true # if true experiment results including inference, ground truth, metrics and code will be logged to Azure ML workspace
-    workspace: # optional if log_enabled is false and running locally
+    mlflow_tracking_uri: "http://localhost:5000" # leave empty for azure ml tracking server or set to your mlflow server
+    workspace: # optional if log_enabled is false and running locally or if using a different tracking server
       tenant_id: "${AZURE_ML_TENANT_ID}"
       name: "${AZURE_ML_WORKSPACE_NAME}"
       resource_group: "${AZURE_ML_RESOURCE_GROUP}"
