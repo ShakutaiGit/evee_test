@@ -2,22 +2,22 @@
 few shot question answering with context
 """
 
+import os
 from pathlib import Path
 from typing import Any, Dict
-import os
 
 import mlflow
-
 from llama_index.llms.azure_openai import AzureOpenAI
-from prompt_template.prompt_loader import load_chat_prompt
-
-from model_evaluation_framework.base_model import model
 from openai import RateLimitError
+from prompt_template.prompt_loader import load_chat_prompt
 from tenacity import (
     retry,
     retry_if_exception_type,
     wait_exponential,
 )
+
+from model_evaluation_framework import model
+
 
 @model()
 class FewShotQuestionWithContextAnswerGenerator:

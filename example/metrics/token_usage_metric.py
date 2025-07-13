@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 import numpy as np
-from model_evaluation_framework.base_metric import metric
-from model_evaluation_framework.logger import setup_logger
+from model_evaluation_framework import metric
+from model_evaluation_framework import setup_logger
 
 @metric()
 class TokenUsageMetric:

@@ -7,17 +7,16 @@ from pathlib import Path
 from typing import Any, Dict
 
 import mlflow
-
 from llama_index.llms.azure_openai import AzureOpenAI
-from model_evaluation_framework.base_model import model
-from prompt_template.prompt_loader import load_chat_prompt
-
 from openai import RateLimitError
+from prompt_template.prompt_loader import load_chat_prompt
 from tenacity import (
     retry,
     retry_if_exception_type,
     wait_exponential,
 )
+
+from model_evaluation_framework import model
 
 
 @model()

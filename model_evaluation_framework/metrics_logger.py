@@ -2,7 +2,6 @@
 
 import json
 import os
-from pathlib import PosixPath
 from typing import Any, Dict
 
 from model_evaluation_framework.base_metric import BaseMetric
@@ -54,7 +53,7 @@ class MetricsLogger:
             with open(output_path, "w") as f:
                 json.dump(results.to_dict(), f, indent=2)
 
-            self.logger.info(f"Analyzed Results Summary for run if {results.run_id}\n"
+            self.logger.info(f"Analyzed Results Summary for run ID {results.run_id}\n"
                              f"Tags: {results.tags} \n"
                              f"Aggregated Metrics: {results.aggregated_metrics} \n"
                              f"Saved to: {output_path}")

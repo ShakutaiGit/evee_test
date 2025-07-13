@@ -162,7 +162,7 @@ class ModelEvaluator(ABC):
         for simplified_name, args in combination_by_name.items():
             loaded_model = self._load_class(model.entry_point, args, BaseModel)
             self.models_registry[simplified_name] = {"model": loaded_model, "config": model, "args": args}
-            self.logger.info(f"Model {model.entry_point} registered successfully")
+            self.logger.info(f"Model {simplified_name} registered successfully")
 
     def _load_class(self, entry_point: str, init_args: dict, base_class: type):
         """Dynamically load and instantiate a class from entry point.

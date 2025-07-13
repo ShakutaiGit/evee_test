@@ -1,15 +1,15 @@
-from typing import Any, Dict, List
-from pathlib import Path
-from prompt_template.prompt_loader import load_prompt
-import numpy as np
-from pydantic import BaseModel, Field
-from llama_index.llms.azure_openai import AzureOpenAI
-from llama_index.core.prompts import PromptTemplate
-
-from model_evaluation_framework.base_metric import metric
-from model_evaluation_framework.logger import setup_logger
-import mlflow
 import os
+from pathlib import Path
+from typing import Any, Dict, List
+
+import mlflow
+import numpy as np
+from llama_index.core.prompts import PromptTemplate
+from llama_index.llms.azure_openai import AzureOpenAI
+from prompt_template.prompt_loader import load_prompt
+from pydantic import BaseModel, Field
+
+from model_evaluation_framework import metric, setup_logger
 
 
 class ScoreOutput(BaseModel):

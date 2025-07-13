@@ -214,7 +214,7 @@ Implementing a model is very simple, all you need to provide is a python class d
 **Baseline model**
 
 ```python
-from model_evaluation_framework.base_model import model
+from model_evaluation_framework import model
 
 @model()
 class BaselineQuestionAnsweringGenerator:
@@ -233,7 +233,7 @@ class BaselineQuestionAnsweringGenerator:
 **RAG based model**
 
 ```python
-from model_evaluation_framework.base_model import model
+from model_evaluation_framework import model
 
 @model()
 class RAGQuestionAnsweringGenerator:
@@ -261,7 +261,7 @@ class RAGQuestionAnsweringGenerator:
 Implementing an evaluation metric is similar to model, provide a python class decorated with Evee `@metric` decorator and implement `__init__`, `compute` and `aggregate` functions.
 
 ```python
-from model_evaluation_framework.base_metric import metric
+from model_evaluation_framework import metric
 
 @metric()
 class EmbeddingDistance:
