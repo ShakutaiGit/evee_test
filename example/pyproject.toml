@@ -10,13 +10,13 @@ dependencies = [
     "llama-index>=0.12.38",
     "llama-index-llms-azure-openai>=0.3.2",
     "mlflow==3.1.1",
-    "model-evaluation-framework>=0.1.0",
+    "evee>=0.1.0",
     "tenacity>=9.1.2",
 ]
 authors = [{ name = "Guy Bertental", email = "guy.bertental@microsoft.com" }]
 
 [tool.uv.sources]
-model-evaluation-framework = { path = "../model_evaluation_framework", editable = true }
+evee = { path = "../model_evaluation_framework", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["models", "experiment", "metrics"]

@@ -16,7 +16,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from model_evaluation_framework import model
+from evee import model
 
 
 @model()

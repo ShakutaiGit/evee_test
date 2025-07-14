@@ -24,13 +24,13 @@ from tqdm import TqdmExperimentalWarning
 from tqdm.rich import tqdm
 import mlflow
 
-from model_evaluation_framework.base_metric import BaseMetric
-from model_evaluation_framework.base_model import BaseModel
-from model_evaluation_framework.evaluation_output import EvaluationOutput
-from model_evaluation_framework.inference_output import InferenceOutput
-from model_evaluation_framework.logger import setup_logger
-from model_evaluation_framework.metrics_logger import MetricsLogger
-from model_evaluation_framework.results_analyzer import ResultsAnalyzer
+from .base_metric import BaseMetric
+from .base_model import BaseModel
+from .evaluation_output import EvaluationOutput
+from .inference_output import InferenceOutput
+from .logger import setup_logger
+from .metrics_logger import MetricsLogger
+from .results_analyzer import ResultsAnalyzer
 
 from .config import Config
 

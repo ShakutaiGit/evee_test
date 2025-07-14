@@ -8,12 +8,12 @@ from abc import ABC, abstractmethod
 from numbers import Number
 from typing import Any, Callable, Dict, List, Type, TypeVar, cast
 
-from model_evaluation_framework.inference_output import InferenceOutput
-from model_evaluation_framework.decorator_helpers import (
+from .decorator_helpers import (
     get_missing_config_params,
     get_parameters_from_config,
-    validate_required_methods
+    validate_required_methods,
 )
+from .inference_output import InferenceOutput
 
 T = TypeVar("T", bound="BaseMetric")
 
@@ -30,12 +30,12 @@ def metric() -> Callable[[Type[T]], Type[T]]:
 
                 validate_metric_definition(config, cls)
 
-                # Inject init params to the metric class 
+                # Inject init params to the metric class
                 cls_signature = inspect.signature(cls.__init__)
                 init_params = get_parameters_from_config(cls_signature, config)
                 if 'connections_registry' in cls_signature.parameters:
                     init_params['connections_registry'] = connections_registry
-                
+
                 self.inner = cls(**init_params)
 
             def compute(self, inference_output: Dict) -> Dict[str, Any]:
@@ -55,15 +55,19 @@ def metric() -> Callable[[Type[T]], Type[T]]:
 
         def validate_metric_definition(config: dict, cls: type) -> None:
             # Validate config values
-            missing_init_params = get_missing_config_params(inspect.signature(cls.__init__), config)
+            missing_init_params = get_missing_config_params(
+                inspect.signature(cls.__init__), config)
             if missing_init_params:
-                raise ValueError(f"Missing required init parameters for metric '{config['name']}': {', '.join(missing_init_params)}. Please review your config file.")
-            
+                raise ValueError(
+                    f"Missing required init parameters for metric '{config['name']}': {', '.join(missing_init_params)}. Please review your config file.")
+
             # Validate config mapping
-            missing_mapping_fields = get_missing_config_params(inspect.signature(cls.compute), config["mapping"])
+            missing_mapping_fields = get_missing_config_params(
+                inspect.signature(cls.compute), config["mapping"])
             if missing_mapping_fields:
-                raise ValueError(f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
-            
+                raise ValueError(
+                    f"{config['name']} metric mapping must include fields for compute method: {missing_mapping_fields}. Please review your config file.")
+
             # Validate mapping format (model.X or dataset.X)
             valid_sources = ["model", "dataset"]
             pattern = re.compile(rf"^({'|'.join(valid_sources)})\.[^\.]+$")
@@ -94,7 +98,8 @@ class BaseMetric(ABC):
         self.connections_registry = connections_registry
         self.test = "yuval"
         if "mapping" not in config:
-            raise ValueError(f"{self.name} metric requires 'mapping' configuration")
+            raise ValueError(
+                f"{self.name} metric requires 'mapping' configuration")
         self.mapping = config["mapping"]
 
     @abstractmethod

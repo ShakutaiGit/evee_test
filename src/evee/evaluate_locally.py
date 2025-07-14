@@ -1,8 +1,8 @@
 
 from dotenv import load_dotenv
 
-from model_evaluation_framework.model_evaluator import ModelEvaluator
-from model_evaluation_framework.logger import setup_logger
+from .model_evaluator import ModelEvaluator
+from .logger import setup_logger
 import argparse
 
 def main(config_path: str, env_path: str = None, dataset_path: str = None) -> None:

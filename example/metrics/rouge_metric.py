@@ -1,8 +1,8 @@
 from typing import Any, Dict, List
 import numpy as np
 from azure.ai.evaluation import RougeScoreEvaluator, RougeType
-from model_evaluation_framework import metric
-from model_evaluation_framework import setup_logger
+from evee import metric
+from evee import setup_logger
 
 
 @metric()

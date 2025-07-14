@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Dict
 
-from model_evaluation_framework.inference_output import InferenceOutput
+from .inference_output import InferenceOutput
 
 
 @dataclass

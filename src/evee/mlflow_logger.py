@@ -7,9 +7,9 @@ from typing import Dict
 from azure.ai.ml import MLClient
 import mlflow
 from azure.identity import InteractiveBrowserCredential, AzureCliCredential, ManagedIdentityCredential, ChainedTokenCredential
-from model_evaluation_framework.base_metric import BaseMetric
-from model_evaluation_framework.logger import setup_logger
-from model_evaluation_framework.results_analyzer import AnalyzedResults, ResultsAnalyzer
+from .base_metric import BaseMetric
+from .logger import setup_logger
+from .results_analyzer import AnalyzedResults, ResultsAnalyzer
 
 
 class MLflowLogger:

@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from pathlib import PosixPath
 from typing import Any, Dict
 
-from model_evaluation_framework.base_metric import BaseMetric
-from model_evaluation_framework.logger import setup_logger
+from .base_metric import BaseMetric
+from .logger import setup_logger
 
 
 @dataclass

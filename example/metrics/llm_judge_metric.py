@@ -9,7 +9,7 @@ from llama_index.llms.azure_openai import AzureOpenAI
 from prompt_template.prompt_loader import load_prompt
 from pydantic import BaseModel, Field
 
-from model_evaluation_framework import metric, setup_logger
+from evee import metric, setup_logger
 
 
 class ScoreOutput(BaseModel):

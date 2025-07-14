@@ -4,10 +4,10 @@ import json
 import os
 from typing import Any, Dict
 
-from model_evaluation_framework.base_metric import BaseMetric
-from model_evaluation_framework.logger import setup_logger
-from model_evaluation_framework.mlflow_logger import MLflowLogger
-from model_evaluation_framework.results_analyzer import AnalyzedResults
+from .base_metric import BaseMetric
+from .logger import setup_logger
+from .mlflow_logger import MLflowLogger
+from .results_analyzer import AnalyzedResults
 
 
 class MetricsLogger:

@@ -1,17 +1,18 @@
 import inspect
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, cast, Type, TypeVar
+from typing import Any, Callable, Dict, Type, TypeVar, cast
 
 from dotenv import load_dotenv
 
-from model_evaluation_framework.logger import setup_logger
-from model_evaluation_framework.decorator_helpers import (
+from .decorator_helpers import (
     get_missing_config_params,
     get_parameters_from_config,
-    validate_required_methods
+    validate_required_methods,
 )
+from .logger import setup_logger
 
 T = TypeVar("T", bound="BaseModel")
+
 
 def model() -> Callable[[Type[T]], Type[T]]:
     """Class decorator for creating models."""
@@ -22,18 +23,20 @@ def model() -> Callable[[Type[T]], Type[T]]:
         class ModelWrapper(BaseModel):
             def __init__(self, config: Dict, connections_registry: Dict[str, Any]):
                 super().__init__(connections_registry)
-                
+
                 # Validate required parameters are present
                 cls_signature = inspect.signature(cls.__init__)
-                missing_init_params = get_missing_config_params(cls_signature, config)
+                missing_init_params = get_missing_config_params(
+                    cls_signature, config)
                 if missing_init_params:
-                    raise ValueError(f"Missing required init parameters for model '{cls.__name__}': {', '.join(missing_init_params)}. Please review your config file.")
+                    raise ValueError(
+                        f"Missing required init parameters for model '{cls.__name__}': {', '.join(missing_init_params)}. Please review your config file.")
 
-                # Inject init params to the model class 
+                # Inject init params to the model class
                 init_params = get_parameters_from_config(cls_signature, config)
                 if 'connections_registry' in cls_signature.parameters:
                     init_params['connections_registry'] = connections_registry
-                
+
                 self.inner = cls(**init_params)
 
             def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
@@ -48,6 +51,7 @@ def model() -> Callable[[Type[T]], Type[T]]:
         return cast(Type[T], ModelWrapper)
     return decorator
 
+
 class BaseModel(ABC):
     def __init__(self, connections_registry: Dict[str, Any]):
         """
@@ -55,7 +59,7 @@ class BaseModel(ABC):
         """
         # Load environment variables from .env file
         load_dotenv(verbose=True)
-        
+
         self.connections_registry = connections_registry
 
         # Set up the logger for this class

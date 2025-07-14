@@ -22,12 +22,12 @@ clear: ## ❌ Clear output folder
 run_local: ## 🏃‍♂️ Run experiment locally
 	$(call target_title, "running experiment locally") \
 	&& source .venv/bin/activate \
-	&& uv run python -m model_evaluation_framework.evaluate_locally --config experiment/config.yaml --env example/.env
+	&& uv run python -m evee.evaluate_locally --config experiment/config.yaml --env example/.env
 
 run_aml: ## 🏃‍♂️ Run experiment remotely on Azure ML Compute Cluster
 	$(call target_title, "running experiment remotely on Azure ML Compute Cluster") \
 	&& source .venv/bin/activate \
-	&& uv run python -m model_evaluation_framework.evaluate_on_aml --config experiment/config.yaml --env example/.env --stream-logs True
+	&& uv run python -m evee.evaluate_on_aml --config experiment/config.yaml --env example/.env --stream-logs True
 
 setup: ## 🛠️ Setup environment
 	$(call target_title, "setting up environment") \
@@ -50,5 +50,5 @@ run_local_in_aml_ci: ## 🏃‍♂️ Run experiment locally inside AML compute
 	eval "$$(conda shell.bash hook)" && \
 	conda activate example_py312 && \
 	UV_PROJECT_ENVIRONMENT="$$CONDA_PREFIX" \
-	uv run python -m model_evaluation_framework.evaluate_locally \
+	uv run python -m evee.evaluate_locally \
 	    --config experiment/config.yaml --env example/.env
