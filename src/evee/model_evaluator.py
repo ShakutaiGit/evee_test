@@ -8,31 +8,39 @@ import os
 import re
 import threading
 import time
+import uuid
+import warnings
 from abc import ABC
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from itertools import product
 from pathlib import Path
 from typing import Any, Callable, Dict, List
-import uuid
 
+import mlflow
 import pandas as pd
 import yaml
 from dotenv import load_dotenv
-import warnings
+from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+)
 from tqdm import TqdmExperimentalWarning
-from tqdm.rich import tqdm
-import mlflow
 
 from .base_metric import BaseMetric
 from .base_model import BaseModel
+from .config import Config
 from .evaluation_output import EvaluationOutput
 from .inference_output import InferenceOutput
 from .logger import setup_logger
 from .metrics_logger import MetricsLogger
 from .results_analyzer import ResultsAnalyzer
-
-from .config import Config
 
 
 class ModelEvaluator(ABC):
@@ -46,13 +54,11 @@ class ModelEvaluator(ABC):
             config_path: Path to configuration YAML file
         """
         warnings.filterwarnings("ignore", category=TqdmExperimentalWarning)
-        # Load environment variables from .env file
         load_dotenv(dotenv_path=env_path, verbose=True)
 
-        # setup logger
         self.logger = setup_logger(self.__class__.__module__)
+        self.console = Console(force_terminal=True) 
 
-        # Load configuration
         self.config = self._load_config(config_path)
         
         if load_config_only:
@@ -318,22 +324,24 @@ class ModelEvaluator(ABC):
         Returns:
             EvaluationOutput containing model inference output and computed metrics
         """
-        with mlflow.start_run(run_id=run_id):
-            start_time = time.perf_counter()
-            model_output = self._infer_record(record, model_name, model, **kwargs)
-            response_time_ms = (time.perf_counter() - start_time) * 1000
+        if self.config.experiment.azure_ml.log_enabled and self.config.experiment.azure_ml.tracing_enabled:
+            mlflow.start_run(run_id=run_id)
 
-            metrics = self._compute_metrics(model_output)
-            system_metrics = {"response_time" : {"response_time_ms": response_time_ms}}
+        start_time = time.perf_counter()
+        model_output = self._infer_record(record, model_name, model, **kwargs)
+        response_time_ms = (time.perf_counter() - start_time) * 1000
 
-            return EvaluationOutput(
-                run_id=run_id,
-                inference_output=model_output,
-                metrics=metrics,
-                system_metrics=system_metrics,
-                model_display_name=model_display_name,
-                metadata={"experiment_version": self.config.experiment.version}
-            )
+        metrics = self._compute_metrics(model_output)
+        system_metrics = {"response_time" : {"response_time_ms": response_time_ms}}
+
+        return EvaluationOutput(
+            run_id=run_id,
+            inference_output=model_output,
+            metrics=metrics,
+            system_metrics=system_metrics,
+            model_display_name=model_display_name,
+            metadata={"experiment_version": self.config.experiment.version}
+        )
 
     def _generate_unique_run_id(self, model_name: str, args: Dict[str, Any]) -> str:
         """Generate a unique run ID for the evaluation.
@@ -404,21 +412,34 @@ class ModelEvaluator(ABC):
         
         # Calculate max workers for thread pool
         raw_max_workers = getattr(self.config.experiment, 'max_workers', None)
-        max_workers = int(raw_max_workers) if raw_max_workers != "" else None
-        
+        max_workers = int(raw_max_workers) if raw_max_workers != "" else None        
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            # Submit all analysis tasks
-            futures = []
-            for path in result_paths:
-                future = executor.submit(self._analyze_and_log_single_result, results_analyzer, path)
-                futures.append(future)
-            
-            # Wait for completion with progress bar
-            for future in tqdm(as_completed(futures), total=len(futures), desc="📊 Analyzing results", unit="job"):
-                try:
-                    future.result()
-                except Exception:
-                    self.logger.exception("Failed to analyze and log results")
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TextColumn("models:"),
+                MofNCompleteColumn(),
+                TextColumn("elapsed:"),
+                TimeElapsedColumn(),
+                TextColumn("remaining:"),
+                TimeRemainingColumn(),
+                console=self.console
+            ) as progress:
+                # Submit all analysis tasks
+                futures = []
+                for path in result_paths:
+                    future = executor.submit(self._analyze_and_log_single_result, results_analyzer, path)
+                    futures.append(future)
+                
+                # Wait for completion with progress bar
+                analysis_task = progress.add_task("📊 Aggregating metric results", total=len(futures))
+                for future in as_completed(futures):
+                    try:
+                        future.result()
+                        progress.update(analysis_task, advance=1)
+                    except Exception:
+                        self.logger.exception("Failed to analyze and log results")
 
     def _analyze_and_log_single_result(self, results_analyzer: ResultsAnalyzer, path: Path) -> None:
         """Analyze and log results for a single file.
@@ -524,22 +545,29 @@ class ModelEvaluator(ABC):
         Args:
             dataset: DataFrame containing records to evaluate
         """
-        # Initialize list to store all futures
-        all_futures = []
-
-        # Calculate total number of tasks for each progress bar
-        total_tasks = len(dataset) * len(self.models_registry)
 
         # Create a thread pool for concurrent processing
         raw_max_workers = getattr(self.config.experiment, 'max_workers', None)
         max_workers = int(raw_max_workers) if raw_max_workers != "" else None
         self.logger.debug(f"Creating thread pool for concurrent processing with max workers set to: {max_workers}")
-
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            # Create first progress bar for task submission
-            submission_progress = tqdm(total=total_tasks, desc="📝 Submitting model evaluation", unit="record")
+        
+        # Submit a task to the executor for every combination of model and record in the dataset
+        total_models = len(self.models_registry)
+        
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("records:"),
+            MofNCompleteColumn(),
+            TextColumn("elapsed:"),
+            TimeElapsedColumn(),
+            TextColumn("remaining:"),
+            TimeRemainingColumn(),
+            console=self.console
+        ) as progress:
+            models_task = progress.add_task("🚀 Evaluating models", total=total_models)
             
-            # Submit a task to the executor for every combination of model and record in the dataset
             for model in self.models_registry.keys():
                 model_name = self.models_registry[model]["config"]["name"]
                 model_instance = self.models_registry[model]["model"]
@@ -548,47 +576,51 @@ class ModelEvaluator(ABC):
                 run_id = None
                 if self.config.experiment.azure_ml.log_enabled:
                     unique_run_id = self._generate_unique_run_id(model_name=model, args=model_args)
-                    
+                
                     if self.metrics_logger.mlflow_logger.tracker_server_type == "azure_ml":
                         unique_run_id = f"{self.metrics_logger.mlflow_logger.execution_id}_{unique_run_id}"
                     
                     mlflow_run = mlflow.start_run(run_name=unique_run_id)
+                    run_id = mlflow_run.info.run_id
                     mlflow.set_tag("execution_id", self.metrics_logger.mlflow_logger.execution_id)
                     
-                    run_id = mlflow_run.info.run_id
-                
-                for row in dataset.itertuples(index=False):
-                    self.logger.debug(f"Submitting evaluation task for record with model: {model_name}, and args: {model_args}")
-                    future = executor.submit(
-                        self._evaluate_record,
-                        run_id=run_id,
-                        record=row._asdict(),
-                        model_name=model_name,
-                        model_display_name=model,
-                        model=model_instance,
-                        **model_args
-                    )
-                    all_futures.append(future)
-                    submission_progress.update(1)
-                
-                if self.config.experiment.azure_ml.log_enabled:
-                    mlflow.end_run()
+                # Initialize list to store all futures
+                all_futures = []
 
-            submission_progress.close()
+                # Calculate total number of tasks for each progress bar
+                total_tasks = len(dataset)
+                
+                with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                    # Create submission task
+                    for row in dataset.itertuples(index=False):
+                        self.logger.debug(f"Submitting evaluation task for record with model: {model}, and args: {model_args}")
+                        future = executor.submit(
+                            self._evaluate_record,
+                            run_id=run_id,
+                            record=row._asdict(),
+                            model_name=model_name,
+                            model_display_name=model,
+                            model=model_instance,
+                            **model_args
+                        )
+                        all_futures.append(future)
+                    
+                    if self.config.experiment.azure_ml.log_enabled:
+                        mlflow.end_run()
 
-            # Create second progress bar for task completion
-            completion_progress = tqdm(total=total_tasks, desc="✨ Processing model evaluation results", unit="record")
+                    # Create completion task
+                    completion_task = progress.add_task(f"✨ Evaluating model {model}", total=total_tasks)
+                    
+                    # Wait for all futures to complete with progress bar
+                    for future in as_completed(all_futures):
+                        try:
+                            evaluation_output = future.result()
+                            self.logger.debug(f"Evaluation result: {evaluation_output}")
+                            self._save_evaluation_result(evaluation_output)
+                            progress.update(completion_task, advance=1)
+                        except Exception:
+                            self.logger.exception("Error during evaluation")
             
-            # Wait for all futures to complete with progress bar
-            for future in as_completed(all_futures):
-                try:
-                    evaluation_output = future.result()
-                    self.logger.debug(f"Evaluation result: {evaluation_output}")
-                    self._save_evaluation_result(evaluation_output)
-                    completion_progress.update(1)
-                except Exception:
-                    self.logger.exception("Error during evaluation")
-
-            completion_progress.close()
-
+                # Update the parent model progress
+                progress.update(models_task, advance=1)
         self.logger.info("Evaluation completed successfully")

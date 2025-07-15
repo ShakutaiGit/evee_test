@@ -11,7 +11,6 @@ from .base_metric import BaseMetric
 from .logger import setup_logger
 from .results_analyzer import AnalyzedResults, ResultsAnalyzer
 
-
 class MLflowLogger:
     """Handles all MLflow communication for metrics logging."""     
 
@@ -50,7 +49,7 @@ class MLflowLogger:
             credential = ChainedTokenCredential(
                 AzureCliCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
                 ManagedIdentityCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
-                InteractiveBrowserCredential(tenant_id=self.azure_ml_config.workspace.tenant_id)
+                InteractiveBrowserCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
             )
             credential.get_token("https://management.azure.com/.default")
             
@@ -138,14 +137,14 @@ class MLflowLogger:
             Exception: If there's an error logging the results
         """
         try:
-            with mlflow.start_run(run_id=results.run_id) as run:
+            with mlflow.start_run(run_id=results.run_id):
                 mlflow.log_artifact(results_path)
                 if self.tracker_server_type == "azure_ml":
                     mlflow.set_tags(results.tags)
                 else: # custom MLflow server
                     mlflow.log_params(results.tags)
                 mlflow.log_metrics(results.aggregated_metrics)
-            self.logger.info(f"Successfully logged results to AML for run id {results.run_id}")
+                self.logger.info(f"Successfully logged results to AML for run id {results.run_id}")
         except Exception:
             self.logger.exception(f"Failed to log results path '{results_path}' to AML")
             raise

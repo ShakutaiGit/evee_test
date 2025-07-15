@@ -320,4 +320,5 @@ azure_ml:
 1. For debugging purposes set env var `MAX_WORKERS=1` for production leave it empty to maximize cpu utilization
 1. Choose best metrics for your use case (rouge, blue, llm based etc.) the less the better, too many metrics will get you confused and hard to decide how to progress with your experiments and improve models.
 1. Enable metric logging with `azure_ml.log_enabled: true` and set `azure_ml.workspace` for experiment tracking (inference, evaluation results with aggregation will always be available in output path).
+1. Enable LLM tracing `azure_ml.tracing_enabled` incase you want to trace all LLM prompts and responses (requires autolog() or manual tracing + MLFLOW server - https://github.com/mlflow/mlflow )
 1. Compare best model along with the best hyper parameters value by the selected metric (each combination will be in a separate job run).
