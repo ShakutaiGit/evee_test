@@ -8,7 +8,7 @@ experiment:
 
   azure_ml:
     log_enabled: true
-    mlflow_tracking_uri: "http://127.0.0.1:5000" # leave empty for azure ml tracking server or set to your mlflow server
+    mlflow_tracking_uri: # leave empty for azure ml tracking server or set to your mlflow server
     tracing_enabled: "${TRACING_ENABLED}" # enable only if you have mlflow 3.1.1+ installed and configured, Azure ML currently does not support MLFLOW tracing api, use your LLM framework autolog() for automatic tracing instrumentation
     workspace: # optional if log_enabled is false and running locally or if using a different tracking server
       tenant_id: "${AZURE_ML_TENANT_ID}"
