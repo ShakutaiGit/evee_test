@@ -66,7 +66,7 @@ class ModelEvaluator(ABC):
 
         # register connections
         self.connections_registry = {}
-        self.logger.info("Initializing model evaluator with connections")
+        self.logger.debug("Initializing model evaluator with connections")
         if not self.config.experiment.connections:
             self.logger.warning("No connections found in configuration. Proceeding without connections.")
         else:
@@ -75,7 +75,7 @@ class ModelEvaluator(ABC):
 
         # register models
         self.models_registry = {}
-        self.logger.info("Initializing model evaluator with configuration")
+        self.logger.debug("Initializing model evaluator with configuration")
         if not self.config.experiment.models:
             self.logger.warning("No models found in configuration. Proceeding without models.")
         else:
@@ -84,7 +84,7 @@ class ModelEvaluator(ABC):
 
         # register metrics
         self.metrics_registry = {}
-        self.logger.info("Registering metrics")
+        self.logger.debug("Registering metrics")
         if not self.config.experiment.metrics:
             self.logger.warning("No metrics found in configuration. Proceeding without metrics.")
         else:
@@ -146,7 +146,7 @@ class ModelEvaluator(ABC):
 
         with open(config_path, "r") as f:
             config_dict = yaml.safe_load(f)
-            self.logger.info("Configuration loaded successfully")
+            self.logger.debug("Configuration loaded successfully")
             return Config(config_dict)
 
     def _register_model(self, model: Dict) -> BaseModel:
@@ -169,7 +169,7 @@ class ModelEvaluator(ABC):
         for simplified_name, args in combination_by_name.items():
             loaded_model = self._load_class(model.entry_point, args, BaseModel)
             self.models_registry[simplified_name] = {"model": loaded_model, "config": model, "args": args}
-            self.logger.info(f"Model {simplified_name} registered successfully")
+            self.logger.debug(f"Model {simplified_name} registered successfully")
 
     def _load_class(self, entry_point: str, init_args: dict, base_class: type):
         """Dynamically load and instantiate a class from entry point.
@@ -571,7 +571,7 @@ class ModelEvaluator(ABC):
                             self.logger.exception("Error during evaluation")
 
                 try:
-                    self.logger.info(f"Analyzing and logging results for model: {model} ")
+                    self.logger.debug(f"Analyzing and logging results for model: {model} ")
                     analyzed_results = self.results_analyzer.analyze_results(output_path)
                     self.metrics_logger.log_results(analyzed_results, output_path)
                     if self.config.experiment.azure_ml.log_enabled:
