@@ -99,6 +99,7 @@ class ModelEvaluator(ABC):
             experiment_name=self.config.experiment.name,
             azure_ml_config=self.config.experiment.azure_ml
         )
+        self.results_analyzer = ResultsAnalyzer(self.metrics_registry)
 
         # Initialize a lock map for thread safety when saving results
         self.lock_map = {}
@@ -376,22 +377,20 @@ class ModelEvaluator(ABC):
                 self.lock_map[key] = threading.Lock()
             return self.lock_map[key]
 
-    def _save_evaluation_result(self, evaluation_output: EvaluationOutput) -> None:
+    def _create_output_path(self, model_name: str, args: Dict[str, Any]) -> Path:
+        unique_run_id = self._generate_unique_run_id(model_name=model_name, args=args)
+        output_path = self._current_experiment_dir / f"{unique_run_id}.jsonl"
+        
+        # ensure the output directory exists
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return output_path
+
+    def _save_evaluation_result(self, evaluation_output: EvaluationOutput, output_path: Path) -> None:
         """Save the evaluation results to a file.
 
         Args:
             evaluation_output: Evaluation output object containing the model inference result and metrics
         """
-        unique_run_id = self._generate_unique_run_id(
-            model_name=evaluation_output.model_display_name,
-            args=evaluation_output.inference_output.args
-        )
-
-        # ensure the output directory exists
-        output_path = self._current_experiment_dir / f"{unique_run_id}.jsonl"
-        self.logger.debug(f"Output path: {output_path}")
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-
         # Save the result to a file
         try:
             with self._get_lock(str(output_path)):
@@ -401,58 +400,6 @@ class ModelEvaluator(ABC):
             self.logger.debug(f"Successfully saved evaluation result to {output_path}")
         except Exception:
             self.logger.exception("Failed to save model inference result")
-            raise
-
-    def log_metric_results(self) -> None:
-        """Log metric results using the metrics logger."""
-        self.logger.info("Analyzing and logging results...")
-        results_analyzer = ResultsAnalyzer(self.metrics_registry)
-
-        result_paths = list(self._current_experiment_dir.glob("*.jsonl"))
-        
-        # Calculate max workers for thread pool
-        raw_max_workers = getattr(self.config.experiment, 'max_workers', None)
-        max_workers = int(raw_max_workers) if raw_max_workers != "" else None        
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            with Progress(
-                SpinnerColumn(),
-                TextColumn("[progress.description]{task.description}"),
-                BarColumn(),
-                TextColumn("models:"),
-                MofNCompleteColumn(),
-                TextColumn("elapsed:"),
-                TimeElapsedColumn(),
-                TextColumn("remaining:"),
-                TimeRemainingColumn(),
-                console=self.console
-            ) as progress:
-                # Submit all analysis tasks
-                futures = []
-                for path in result_paths:
-                    future = executor.submit(self._analyze_and_log_single_result, results_analyzer, path)
-                    futures.append(future)
-                
-                # Wait for completion with progress bar
-                analysis_task = progress.add_task("📊 Aggregating metric results", total=len(futures))
-                for future in as_completed(futures):
-                    try:
-                        future.result()
-                        progress.update(analysis_task, advance=1)
-                    except Exception:
-                        self.logger.exception("Failed to analyze and log results")
-
-    def _analyze_and_log_single_result(self, results_analyzer: ResultsAnalyzer, path: Path) -> None:
-        """Analyze and log results for a single file.
-        
-        Args:
-            results_analyzer: ResultsAnalyzer instance
-            path: Path to the results file
-        """
-        try:
-            analyzed_results = results_analyzer.analyze_results(path)
-            self.metrics_logger.log_results(analyzed_results, path)
-        except Exception:
-            self.logger.exception(f"Failed to analyze and log results for: {path}")
             raise
 
     def _compute_metrics(self, inference_output: InferenceOutput) -> Dict[str, Dict[str, Any]]:
@@ -545,10 +492,11 @@ class ModelEvaluator(ABC):
         Args:
             dataset: DataFrame containing records to evaluate
         """
-
+        if self.config.experiment.azure_ml.log_enabled:
+            self.logger.info(f"Starting evaluation execution id {self.metrics_logger.mlflow_logger.execution_id}")
+        
         # Create a thread pool for concurrent processing
-        raw_max_workers = getattr(self.config.experiment, 'max_workers', None)
-        max_workers = int(raw_max_workers) if raw_max_workers != "" else None
+        max_workers = self.config.experiment.max_workers
         self.logger.debug(f"Creating thread pool for concurrent processing with max workers set to: {max_workers}")
         
         # Submit a task to the executor for every combination of model and record in the dataset
@@ -589,7 +537,11 @@ class ModelEvaluator(ABC):
 
                 # Calculate total number of tasks for each progress bar
                 total_tasks = len(dataset)
-                
+
+                # Create output path for the model evaluation results
+                output_path = self._create_output_path(model_name=model, args=model_args)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+
                 with ThreadPoolExecutor(max_workers=max_workers) as executor:
                     # Create submission task
                     for row in dataset.itertuples(index=False):
@@ -605,9 +557,6 @@ class ModelEvaluator(ABC):
                         )
                         all_futures.append(future)
                     
-                    if self.config.experiment.azure_ml.log_enabled:
-                        mlflow.end_run()
-
                     # Create completion task
                     completion_task = progress.add_task(f"✨ Evaluating model {model}", total=total_tasks)
                     
@@ -616,11 +565,21 @@ class ModelEvaluator(ABC):
                         try:
                             evaluation_output = future.result()
                             self.logger.debug(f"Evaluation result: {evaluation_output}")
-                            self._save_evaluation_result(evaluation_output)
+                            self._save_evaluation_result(evaluation_output, output_path)
                             progress.update(completion_task, advance=1)
                         except Exception:
                             self.logger.exception("Error during evaluation")
-            
+
+                try:
+                    self.logger.info(f"Analyzing and logging results for model: {model} ")
+                    analyzed_results = self.results_analyzer.analyze_results(output_path)
+                    self.metrics_logger.log_results(analyzed_results, output_path)
+                    if self.config.experiment.azure_ml.log_enabled:
+                        mlflow.end_run()
+                except Exception as e:
+                    self.logger.exception(f"Error analyzing and logging results for model: {model} ")
+                    if self.config.experiment.azure_ml.log_enabled:
+                        mlflow.end_run(status="FAILED")
                 # Update the parent model progress
                 progress.update(models_task, advance=1)
         self.logger.info("Evaluation completed successfully")

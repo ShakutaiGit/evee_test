@@ -1,5 +1,6 @@
 import os
 import re
+import yaml
 from typing import Any, Dict
 
 
@@ -30,6 +31,40 @@ class Config:
             value = value.replace(match.group(0), env_value)
         
         return value
+    
+    @staticmethod
+    def _parse_env_value(value: str) -> Any:
+        """Parse environment variable value to appropriate Python type using YAML.
+        
+        Uses YAML parsing to convert string values to appropriate Python types:
+        - Empty strings become None
+        - YAML scalars (booleans, integers, floats, null)
+        - YAML sequences (lists)
+        - YAML mappings (dictionaries)
+        - String fallback for everything else
+        
+        Args:
+            value: String value from environment variable
+            
+        Returns:
+            Parsed value in appropriate Python type
+        """
+        if not isinstance(value, str):
+            return value
+        
+        # Handle empty strings as None
+        if value.strip() == "":
+            return None
+            
+        try:
+            # Use yaml.safe_load to parse the value
+            parsed = yaml.safe_load(value)
+            # If yaml.safe_load returns the same string, it means it's just a plain string
+            # In YAML, unquoted strings that don't match special patterns remain as strings
+            return parsed
+        except (yaml.YAMLError, ValueError):
+            # If YAML parsing fails, return as string
+            return value
 
     def __init__(self, config_dict: Dict[str, Any]) -> None:
         """Initialize Config with a dictionary.
@@ -57,7 +92,11 @@ class Config:
             Processed value
         """
         if isinstance(value, str) and '${' in value and '}' in value:
-            return self._resolve_env_vars(value)
+            resolved = self._resolve_env_vars(value)
+            # If the entire string was an env var substitution, parse it with YAML
+            if resolved != value and not ('${' in resolved and '}' in resolved):
+                return self._parse_env_value(resolved)
+            return resolved
         if isinstance(value, dict):
             return Config(value)
         if isinstance(value, list):

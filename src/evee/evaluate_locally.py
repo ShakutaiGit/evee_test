@@ -20,7 +20,6 @@ def main(config_path: str, env_path: str = None, dataset_path: str = None) -> No
 
     model_evaluator.evaluate(dataset)       
 
-    model_evaluator.log_metric_results()
     logger.info("Evaluation completed successfully")
     
 if __name__ == "__main__":

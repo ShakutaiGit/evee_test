@@ -137,14 +137,13 @@ class MLflowLogger:
             Exception: If there's an error logging the results
         """
         try:
-            with mlflow.start_run(run_id=results.run_id):
-                mlflow.log_artifact(results_path)
-                if self.tracker_server_type == "azure_ml":
-                    mlflow.set_tags(results.tags)
-                else: # custom MLflow server
-                    mlflow.log_params(results.tags)
-                mlflow.log_metrics(results.aggregated_metrics)
-                self.logger.info(f"Successfully logged results to AML for run id {results.run_id}")
+            mlflow.log_artifact(results_path)
+            if self.tracker_server_type == "azure_ml":
+                mlflow.set_tags(results.tags)
+            else: # custom MLflow server
+                mlflow.log_params(results.tags)
+            mlflow.log_metrics(results.aggregated_metrics)
+            self.logger.info(f"Successfully logged results to AML for run id {results.run_id}")
         except Exception:
             self.logger.exception(f"Failed to log results path '{results_path}' to AML")
             raise
