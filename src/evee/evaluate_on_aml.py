@@ -206,14 +206,14 @@ def main(config_path: str, env_path: str, stream_logs: bool):
     load_dotenv(dotenv_path=env_path, verbose=True)
     # Load the environment variables into the current process
     env_variables = dotenv_values(dotenv_path=env_path)
+    env_variables["IS_AZURE_ML"] = "true"
 
     # setup logger
     logger = setup_logger("azureml_model_evaluator")
 
     model_evaluator = ModelEvaluator(config_path, load_config_only=True)
 
-    credential = authenticate(
-        logger, model_evaluator.config.experiment.azure_ml.workspace.tenant_id)
+    credential = authenticate(logger, model_evaluator.config.experiment.azure_ml.workspace.tenant_id)
     ml_client = init_ml_client(logger, model_evaluator, credential)
     compute_target = init_compute_target(ml_client, model_evaluator, logger)
     environment = init_environment(ml_client, model_evaluator, logger)

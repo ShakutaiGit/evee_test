@@ -105,6 +105,8 @@ class ModelEvaluator(ABC):
         self.lock_map = {}
         self.lock_map_guard = threading.Lock()
         
+        self.is_azure_ml = os.getenv("IS_AZURE_ML", "False").lower() == "true"
+        
 
     def _register_metric(self, metric: Dict) -> None:
         """Register a metric from configuration.
@@ -494,6 +496,12 @@ class ModelEvaluator(ABC):
         """
         if self.config.experiment.azure_ml.log_enabled:
             self.logger.info(f"Starting evaluation execution id {self.metrics_logger.mlflow_logger.execution_id}")
+
+            # If running on Azure ML, start a dummy run as a workaround, otherwise the first run will be logged as the main run (there's not really an active run)
+            if self.is_azure_ml:
+                with mlflow.start_run(run_name="dummy_run"):
+                    # Set the execution ID tag for the main Azure ML run
+                    mlflow.set_tag("execution_id", self.metrics_logger.mlflow_logger.execution_id)
         
         # Create a thread pool for concurrent processing
         max_workers = self.config.experiment.max_workers
