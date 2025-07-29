@@ -127,7 +127,7 @@ def init_environment(ml_client: MLClient, model_evaluator: ModelEvaluator, logge
             # create the environment
             environment = Environment(
                 build=BuildContext(
-                    path="../", dockerfile_path=f"{os.path.basename(os.getcwd())}/Dockerfile"),
+                    path="../", dockerfile_path=f"{os.path.basename(os.getcwd())}/Dockerfile.aml"),
                 name=env_config.name,
                 version=env_config.version,
             )

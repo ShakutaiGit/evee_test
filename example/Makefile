@@ -27,7 +27,7 @@ run_local: ## 🏃 Run experiment locally
 run_aml: ## 🏃 Run experiment remotely on Azure ML Compute Cluster
 	$(call target_title, "running experiment remotely on Azure ML Compute Cluster") \
 	&& source .venv/bin/activate \
-	&& uv run python -m evee.evaluate_on_aml --config experiment/config.yaml --env example/.env --stream-logs True
+	&& uv run python -m evee.evaluate_on_aml --config experiment/config.yaml --env example/.env --stream-logs False
 
 setup: ## 🛠️  Setup environment
 	$(call target_title, "setting up environment") \
@@ -52,3 +52,14 @@ run_local_in_aml_ci: ## 🏃 Run experiment locally inside AML compute
 	UV_PROJECT_ENVIRONMENT="$$CONDA_PREFIX" \
 	uv run python -m evee.evaluate_locally \
 	    --config experiment/config.yaml --env example/.env
+
+run_api: ## 🚀 Start demo API server
+	$(call target_title, "starting demo API server") \
+	&& cd api && export $$(grep -v '^#' .env | xargs) && uv run uvicorn app:app --host $${HOST:-0.0.0.0} --port $${PORT:-8000} --reload
+
+# Docker targets
+docker-api: ## 🐳 Build and run API in Docker container
+	$(call target_title, "building Docker image")
+	cd .. && docker build -f example/Dockerfile.api -t example-api .
+	$(call target_title, "running API in Docker")
+	docker run -p 8000:8000 --env-file api/.env example-api
