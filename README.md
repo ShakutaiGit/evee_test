@@ -31,6 +31,11 @@ At the end, you'll get an easy comparison of all results to help you pick the be
     - [uv](https://docs.astral.sh/uv/) - An extremely fast Python package and project manager, written in Rust.
     - [make](https://www.gnu.org/software/make/manual/make.html) - common commands are defined inside Makefile for each experiment.
     - [az cli](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli?view=azure-cli-latest) - used for authenticating to Azure tenant
+    - Run the following script to install pre-commit hooks for automatic code linting and formatting:
+      ```bash
+      sudo ./scripts/install-pre-commit-hook.sh
+      ```
+
 3. Try Evee reference experiment example:
     - Deploy Azure Foundry Hub + project (Preferably in sweden central or east us 2 for preview version of Groundedness Pro metric)
     - Deploy gpt-4.1-mini model in your Azure Foundry Project

@@ -1,4 +1,5 @@
-from typing import Any, Dict, List
+from typing import Any
+
 import numpy as np
 from azure.ai.evaluation import F1ScoreEvaluator
 from evee import metric, setup_logger
@@ -18,7 +19,7 @@ class F1ScoreMetric:
 
         self.evaluator = F1ScoreEvaluator(threshold=threshold)
 
-    def compute(self, response: str, ground_truth: str) -> Dict[str, Any]:
+    def compute(self, response: str, ground_truth: str) -> dict[str, Any]:
         """Compute F1 score for the given texts.
 
         Args:
@@ -32,10 +33,10 @@ class F1ScoreMetric:
         return {
             "f1_score": response["f1_score"],
         }
-        
-    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
+
+    def aggregate(self, scores: list[dict[str, Any]]) -> dict[str, float]:
         scores_array = np.fromiter((score["f1_score"] for score in scores), dtype=float)
-        
+
         return {
             "mean": float(np.mean(scores_array)),
         }

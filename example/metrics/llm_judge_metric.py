@@ -1,25 +1,24 @@
 import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import mlflow
 import numpy as np
+from evee import metric, setup_logger
 from llama_index.core.prompts import PromptTemplate
 from llama_index.llms.azure_openai import AzureOpenAI
 from prompt_template.prompt_loader import load_prompt
 from pydantic import BaseModel, Field
-
-from evee import metric, setup_logger
 
 
 class ScoreOutput(BaseModel):
     score: float = Field(..., ge=0.0, le=1.0, description="A score between 0.0 and 1.0")
     explanation: str = Field(..., description="Explanation of the score given by the LLM judge")
 
+
 @metric()
 class LLMJudgeMetric:
-
-    def __init__(self, connections_registry: Dict[str, Any], chat_connection: str, temperature: float):
+    def __init__(self, connections_registry: dict[str, Any], chat_connection: str, temperature: float):
         if os.getenv("TRACING_ENABLED", "false").lower() == "true":
             mlflow.llama_index.autolog()
         self.logger = setup_logger(self.__class__.__module__)
@@ -35,7 +34,7 @@ class LLMJudgeMetric:
             temperature=self.temperature,
         )
 
-    def compute(self, ground_truth: str, response: str) -> Dict[str, Any]:
+    def compute(self, ground_truth: str, response: str) -> dict[str, Any]:
         try:
             input = {
                 "ground_truth": ground_truth,
@@ -44,16 +43,16 @@ class LLMJudgeMetric:
             prompt_path = Path(__file__).parent / self.prompt_template_path
             prompt = PromptTemplate(load_prompt(prompt_path, input))
             response_obj = self.llm.structured_predict(ScoreOutput, prompt)
-            
+
             return {"score": response_obj.score, "explanation": response_obj.explanation}
 
-        except Exception as e:
+        except Exception:
             self.logger.exception("Failed to compute llm judge score")
             raise
 
-    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
+    def aggregate(self, scores: list[dict[str, Any]]) -> dict[str, float]:
         scores_array = np.fromiter((score["score"] for score in scores), dtype=float)
-        
+
         return {
             "mean": float(np.mean(scores_array)),
         }

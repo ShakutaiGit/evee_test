@@ -1,7 +1,8 @@
-from typing import Any, Dict, List
+from typing import Any
+
 import numpy as np
-from evee import metric
-from evee import setup_logger
+from evee import metric, setup_logger
+
 
 @metric()
 class TokenUsageMetric:
@@ -10,7 +11,7 @@ class TokenUsageMetric:
     def __init__(self):
         self.logger = setup_logger(self.__class__.__module__)
 
-    def compute(self, token_usage) -> Dict[str, Any]:
+    def compute(self, token_usage) -> dict[str, Any]:
         if not token_usage:
             raise ValueError("token_usage cannot be empty")
 
@@ -20,10 +21,10 @@ class TokenUsageMetric:
         for key, value in token_usage.items():
             if not isinstance(value, int):
                 raise ValueError(f"Invalid value for key '{key}': expected int, got {type(value).__name__}")
-        
+
         return token_usage
 
-    def aggregate(self, scores: List[Dict[str, float]]) -> Dict[str, float]:
+    def aggregate(self, scores: list[dict[str, float]]) -> dict[str, float]:
         result = {}
         if not scores:
             return result

@@ -1,8 +1,8 @@
-from typing import Any, Dict, List
+from typing import Any
+
 import numpy as np
 from azure.ai.evaluation import RougeScoreEvaluator, RougeType
-from evee import metric
-from evee import setup_logger
+from evee import metric, setup_logger
 
 
 @metric()
@@ -19,14 +19,12 @@ class RougeMetric:
 
         try:
             rouge_type_enum = RougeType[rouge_type.upper()]
-        except KeyError:
-            raise ValueError(
-                f"Invalid rouge_type '{rouge_type}'. Must be one of: {', '.join(RougeType.__members__.keys())}"
-            )
+        except KeyError as e:
+            raise ValueError(f"Invalid rouge_type '{rouge_type}'. Must be one of: {', '.join(RougeType.__members__.keys())}") from e
 
         self.evaluator = RougeScoreEvaluator(rouge_type_enum)
 
-    def compute(self, response: str, ground_truth: str) -> Dict[str, Any]:
+    def compute(self, response: str, ground_truth: str) -> dict[str, Any]:
         """Compute ROUGE score for the given texts.
 
         Args:
@@ -43,7 +41,7 @@ class RougeMetric:
             "recall": result["rouge_recall"],
         }
 
-    def aggregate(self, scores: List[Dict[str, Any]]) -> Dict[str, float]:
+    def aggregate(self, scores: list[dict[str, Any]]) -> dict[str, float]:
         metrics = {}
         for key in ["f1_score", "precision", "recall"]:
             values = np.fromiter((score[key] for score in scores), dtype=float)

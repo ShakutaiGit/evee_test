@@ -4,9 +4,10 @@ Baseline question answering with context
 
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import mlflow
+from evee import model
 from llama_index.llms.azure_openai import AzureOpenAI
 from openai import RateLimitError
 from prompt_template.prompt_loader import load_chat_prompt
@@ -16,17 +17,15 @@ from tenacity import (
     wait_exponential,
 )
 
-from evee import model
-
 
 @model()
 class BaseLineQuestionWithContextAnswerGenerator:
     """Class to generate baseline answer for evaluation."""
 
-    def __init__(self, connections_registry: Dict[str, Any], prompt, chat_connection, temperature, max_tokens):
+    def __init__(self, connections_registry: dict[str, Any], prompt, chat_connection, temperature, max_tokens):
         if os.getenv("TRACING_ENABLED", "false").lower() == "true":
             mlflow.llama_index.autolog()
-        
+
         self.prompt = prompt
         chat_connection = connections_registry[chat_connection]
 
@@ -45,12 +44,9 @@ class BaseLineQuestionWithContextAnswerGenerator:
         wait=wait_exponential(multiplier=1, max=300),
         reraise=True,
     )
-    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
-        template_path = (Path(__file__).parent /(self.prompt + ".j2")).resolve()
-        inputs = {
-            "context": input.get("context"),
-            "question": input.get("question")
-        }
+    def infer(self, input: dict[str, Any]) -> dict[str, Any]:
+        template_path = (Path(__file__).parent / (self.prompt + ".j2")).resolve()
+        inputs = {"context": input.get("context"), "question": input.get("question")}
 
         prompt = load_chat_prompt(template_path, inputs)
         response = self.llm.chat(prompt)
@@ -61,5 +57,5 @@ class BaseLineQuestionWithContextAnswerGenerator:
                 "prompt_tokens": response.raw.usage.prompt_tokens,
                 "completion_tokens": response.raw.usage.completion_tokens,
                 "total_tokens": response.raw.usage.total_tokens,
-            }
+            },
         }

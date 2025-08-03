@@ -33,6 +33,10 @@ setup: ## 🛠️  Setup environment
 	$(call target_title, "setting up environment") \
 	&& uv sync
 
+lint: ## 🧹 Lint and format code
+	$(call target_title, "linting the codebase") \
+	&& ruff check --fix . && ruff format .
+
 setup_in_aml_ci: ## 🛠️  Setup Azure ML compute env
 	$(call target_title,"setting up environment") && \
 	if ! conda info --envs | grep -q "^example_py312" ; then \
