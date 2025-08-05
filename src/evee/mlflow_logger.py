@@ -2,19 +2,20 @@
 
 import os
 import uuid
-from typing import Dict
 
-from azure.ai.ml import MLClient
 import mlflow
-from azure.identity import InteractiveBrowserCredential, AzureCliCredential, ManagedIdentityCredential, ChainedTokenCredential
+from azure.ai.ml import MLClient
+from azure.identity import AzureCliCredential, ChainedTokenCredential, InteractiveBrowserCredential, ManagedIdentityCredential
+
 from .base_metric import BaseMetric
 from .logger import setup_logger
 from .results_analyzer import AnalyzedResults, ResultsAnalyzer
 
-class MLflowLogger:
-    """Handles all MLflow communication for metrics logging."""     
 
-    def __init__(self, experiment_name: str, metrics_registry: Dict[str, BaseMetric], azure_ml_config: Dict[str, str]):
+class MLflowLogger:
+    """Handles all MLflow communication for metrics logging."""
+
+    def __init__(self, experiment_name: str, metrics_registry: dict[str, BaseMetric], azure_ml_config: dict[str, str]):
         """Initialize MLflow logger with Azure ML backend.
 
         Args:
@@ -30,10 +31,9 @@ class MLflowLogger:
         self.results_analyzer = ResultsAnalyzer(metrics_registry)
         self._setup_tracking()
         self._setup_experiment(experiment_name)
-        
-        # Shared id to link all evaluations in this execution
-        self.execution_id = uuid.uuid4().hex[:8] 
 
+        # Shared id to link all evaluations in this execution
+        self.execution_id = uuid.uuid4().hex[:8]
 
     def authenticate(self) -> None:
         """Authenticate using Azure CLI or Interactive Browser Credential.
@@ -52,7 +52,7 @@ class MLflowLogger:
                 InteractiveBrowserCredential(tenant_id=self.azure_ml_config.workspace.tenant_id),
             )
             credential.get_token("https://management.azure.com/.default")
-            
+
             self.logger.info("Authentication successful")
             return credential
         except Exception as e:
@@ -61,34 +61,29 @@ class MLflowLogger:
 
     def init_ml_client(self, credential: ChainedTokenCredential) -> MLClient:
         """Initialize the Azure ML client.
-        
+
         Args:
             credential: Authenticated Azure credential object
-            
+
         Returns:
             MLClient: Initialized Azure ML client
-            
+
         Raises:
             Exception: If client initialization fails
         """
         try:
-            ml_client = MLClient(
-                credential=credential,
-                subscription_id=self.azure_ml_config.workspace.subscription_id,
-                resource_group_name=self.azure_ml_config.workspace.resource_group,
-                workspace_name=self.azure_ml_config.workspace.name
-            )
-        
+            ml_client = MLClient(credential=credential, subscription_id=self.azure_ml_config.workspace.subscription_id, resource_group_name=self.azure_ml_config.workspace.resource_group, workspace_name=self.azure_ml_config.workspace.name)
+
             self.logger.debug("Azure ML Client initialized successfully")
             return ml_client
-    
+
         except Exception as e:
             self.logger.exception("Failed to initialize Azure ML Client")
             raise e
 
     def _setup_tracking(self) -> None:
         """Configure MLflow to use Azure ML tracking.
-        
+
         Raises:
             Exception: If MLflow tracking setup fails
         """
@@ -111,7 +106,7 @@ class MLflowLogger:
 
         Args:
             experiment_name: Name of the experiment to create
-            
+
         Raises:
             Exception: If there's an error creating or getting the experiment
         """
@@ -140,7 +135,7 @@ class MLflowLogger:
             mlflow.log_artifact(results_path)
             if self.tracker_server_type == "azure_ml":
                 mlflow.set_tags(results.tags)
-            else: # custom MLflow server
+            else:  # custom MLflow server
                 mlflow.log_params(results.tags)
             mlflow.log_metrics(results.aggregated_metrics)
             self.logger.debug(f"Successfully logged results to AML for run id {results.run_id}")

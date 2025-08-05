@@ -1,9 +1,10 @@
+import argparse
 
 from dotenv import load_dotenv
 
-from .model_evaluator import ModelEvaluator
 from .logger import setup_logger
-import argparse
+from .model_evaluator import ModelEvaluator
+
 
 def main(config_path: str, env_path: str = None, dataset_path: str = None) -> None:
     if env_path is None:
@@ -18,10 +19,11 @@ def main(config_path: str, env_path: str = None, dataset_path: str = None) -> No
 
     dataset = model_evaluator.load_dataset(dataset_config=model_evaluator.config.experiment.dataset, dataset_path=dataset_path)
 
-    model_evaluator.evaluate(dataset)       
+    model_evaluator.evaluate(dataset)
 
     logger.info("Evaluation completed successfully")
-    
+
+
 if __name__ == "__main__":
     print(r"""
                                                                   
@@ -43,10 +45,10 @@ if __name__ == "__main__":
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⢿⢿⡧⠀⠀⠈⠉⠀⠀⠀⠀⠀⠀                              
 """)
 
-    parser = argparse.ArgumentParser(description='Model Evaluation Framework')
-    parser.add_argument('-c', '--config', type=str, required=True, help='Path to config file')
-    parser.add_argument('-e', '--env', type=str, default='.env', help='Path to .env file (default: .env)')
-    parser.add_argument('-d', '--dataset', type=str, required=False, help='Path to dataset file (optional, will be loaded from config if not provided)')
+    parser = argparse.ArgumentParser(description="Model Evaluation Framework")
+    parser.add_argument("-c", "--config", type=str, required=True, help="Path to config file")
+    parser.add_argument("-e", "--env", type=str, default=".env", help="Path to .env file (default: .env)")
+    parser.add_argument("-d", "--dataset", type=str, required=False, help="Path to dataset file (optional, will be loaded from config if not provided)")
     args = parser.parse_args()
 
     main(args.config, args.env, args.dataset)

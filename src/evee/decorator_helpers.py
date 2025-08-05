@@ -3,12 +3,12 @@ Shared helper functions for decorator implementations.
 """
 
 import inspect
-from typing import Dict, List, Type, TypeVar
+from typing import TypeVar
 
 T = TypeVar("T")
 
 
-def get_missing_config_params(signature: inspect.Signature, config: Dict, ignore=["connections_registry"]) -> set:
+def get_missing_config_params(signature: inspect.Signature, config: dict, ignore=None) -> set:
     """
     Returns set of required parameters that are missing from the config.
     Parameters with default values and **kwargs are ignored.
@@ -18,6 +18,8 @@ def get_missing_config_params(signature: inspect.Signature, config: Dict, ignore
         config: Config
         ignore : Optional list of parameter names to ignore
     """
+    if ignore is None:
+        ignore = ["connections_registry"]
     required_params = [
         param
         for param, info in signature.parameters.items()
@@ -30,7 +32,7 @@ def get_missing_config_params(signature: inspect.Signature, config: Dict, ignore
     return set(required_params) - config_params
 
 
-def get_parameters_from_config(signature: inspect.Signature, config: Dict) -> dict:
+def get_parameters_from_config(signature: inspect.Signature, config: dict) -> dict:
     """
     Returns dictionary of parameters that exist in both function signature and config.
 
@@ -45,7 +47,7 @@ def get_parameters_from_config(signature: inspect.Signature, config: Dict) -> di
     return {param: config[param] for param in params}
 
 
-def validate_required_methods(cls: Type[T], base_cls: Type, required_methods: List[str]) -> None:
+def validate_required_methods[T](cls: type[T], base_cls: type, required_methods: list[str]) -> None:
     """
     Validates that a class implements all required methods.
 

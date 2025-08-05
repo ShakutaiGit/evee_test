@@ -2,7 +2,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import PosixPath
-from typing import Any, Dict
+from typing import Any
 
 from .base_metric import BaseMetric
 from .logger import setup_logger
@@ -11,10 +11,10 @@ from .logger import setup_logger
 @dataclass
 class AnalyzedResults:
     run_id: str
-    aggregated_metrics: Dict[str, Any]
-    tags: Dict[str, str]
+    aggregated_metrics: dict[str, Any]
+    tags: dict[str, str]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
             "aggregated_metrics": self.aggregated_metrics,
@@ -25,7 +25,7 @@ class AnalyzedResults:
 class ResultsAnalyzer:
     """Handles evaluation and aggregation of metrics from results files."""
 
-    def __init__(self, metrics_registry: Dict[str, BaseMetric]):
+    def __init__(self, metrics_registry: dict[str, BaseMetric]):
         """
         Args:
             metrics_registry: Registry mapping metric names to metric instances
@@ -46,7 +46,7 @@ class ResultsAnalyzer:
         return {
             f"{metric_name} - {key}": value
             for key, value in aggregated_values.items()
-            if isinstance(value, (int, float))  # Skip non-numeric values
+            if isinstance(value, int | float)  # Skip non-numeric values
         }
 
     def analyze_results(self, results_path: PosixPath) -> AnalyzedResults:
@@ -67,8 +67,8 @@ class ResultsAnalyzer:
             record_count = 0
             tags = {}
             total_response_time = 0
-            
-            with open(results_path, "r") as f:
+
+            with open(results_path) as f:
                 for line in f:
                     evaluation_dict = json.loads(line)
                     record_count += 1
@@ -76,11 +76,7 @@ class ResultsAnalyzer:
                     # Set tags from first record
                     if record_count == 1:
                         run_id = evaluation_dict["run_id"]
-                        tags = {
-                            **evaluation_dict["args"],
-                            **evaluation_dict["metadata"],
-                            "model_name": evaluation_dict["model_name"]
-                        }
+                        tags = {**evaluation_dict["args"], **evaluation_dict["metadata"], "model_name": evaluation_dict["model_name"]}
 
                     # Group metrics
                     for metric_name, scores in evaluation_dict["metrics"].items():
@@ -88,16 +84,12 @@ class ResultsAnalyzer:
                             metric_failures[metric_name] += 1
                             continue
                         metric_results.setdefault(metric_name, []).append(scores)
-                    
+
                     # Accumulate response time
                     total_response_time += evaluation_dict["system_metrics"]["response_time"]["response_time_ms"]
 
             # Filter in only metrics with failures
-            failures_to_report = {
-                f"{metric_name} - Fail count": fail_count
-                for metric_name, fail_count in metric_failures.items()
-                if fail_count > 0
-            }
+            failures_to_report = {f"{metric_name} - Fail count": fail_count for metric_name, fail_count in metric_failures.items() if fail_count > 0}
 
             all_metrics = {
                 "number_of_records": record_count,
@@ -108,9 +100,7 @@ class ResultsAnalyzer:
             # Let each metric aggregate its own results
             for metric_name, scores in metric_results.items():
                 if metric_name not in self.metrics_registry:
-                    self.logger.warning(
-                        f"Metric {metric_name} was not found in registry. Skipping."
-                    )
+                    self.logger.warning(f"Metric {metric_name} was not found in registry. Skipping.")
                     continue
                 metric_instance = self.metrics_registry[metric_name]
                 try:
@@ -127,6 +117,6 @@ class ResultsAnalyzer:
                 tags=tags,
             )
 
-        except Exception as e:
+        except Exception:
             self.logger.exception(f"Failed to evaluate results. file: '{results_path}'")
             raise

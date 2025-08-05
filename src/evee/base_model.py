@@ -1,6 +1,7 @@
 import inspect
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, Type, TypeVar, cast
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 from dotenv import load_dotenv
 
@@ -14,32 +15,30 @@ from .logger import setup_logger
 T = TypeVar("T", bound="BaseModel")
 
 
-def model() -> Callable[[Type[T]], Type[T]]:
+def model() -> Callable[[type[T]], type[T]]:
     """Class decorator for creating models."""
 
-    def decorator(cls: Type[T]) -> Type[T]:
-        validate_required_methods(cls, BaseModel, ['infer'])
+    def decorator(cls: type[T]) -> type[T]:
+        validate_required_methods(cls, BaseModel, ["infer"])
 
         class ModelWrapper(BaseModel):
-            def __init__(self, config: Dict, connections_registry: Dict[str, Any]):
+            def __init__(self, config: dict, connections_registry: dict[str, Any]):
                 super().__init__(connections_registry)
 
                 # Validate required parameters are present
                 cls_signature = inspect.signature(cls.__init__)
-                missing_init_params = get_missing_config_params(
-                    cls_signature, config)
+                missing_init_params = get_missing_config_params(cls_signature, config)
                 if missing_init_params:
-                    raise ValueError(
-                        f"Missing required init parameters for model '{cls.__name__}': {', '.join(missing_init_params)}. Please review your config file.")
+                    raise ValueError(f"Missing required init parameters for model '{cls.__name__}': {', '.join(missing_init_params)}. Please review your config file.")
 
                 # Inject init params to the model class
                 init_params = get_parameters_from_config(cls_signature, config)
-                if 'connections_registry' in cls_signature.parameters:
-                    init_params['connections_registry'] = connections_registry
+                if "connections_registry" in cls_signature.parameters:
+                    init_params["connections_registry"] = connections_registry
 
                 self.inner = cls(**init_params)
 
-            def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
+            def infer(self, input: dict[str, Any]) -> dict[str, Any]:
                 """Delegate infer to inner model instance."""
                 return self.inner.infer(input)
 
@@ -48,12 +47,13 @@ def model() -> Callable[[Type[T]], Type[T]]:
         ModelWrapper.__module__ = cls.__module__
         ModelWrapper.__qualname__ = cls.__qualname__
 
-        return cast(Type[T], ModelWrapper)
+        return cast(type[T], ModelWrapper)
+
     return decorator
 
 
 class BaseModel(ABC):
-    def __init__(self, connections_registry: Dict[str, Any]):
+    def __init__(self, connections_registry: dict[str, Any]):
         """
         Initialize the BaseModel.
         """
@@ -66,7 +66,7 @@ class BaseModel(ABC):
         self.logger = setup_logger(self.__class__.__module__)
 
     @abstractmethod
-    def infer(self, input: Dict[str, Any]) -> Dict[str, Any]:
+    def infer(self, input: dict[str, Any]) -> dict[str, Any]:
         """
         An abstract method for performing inference using a model, based on the given input and optional parameters.
 

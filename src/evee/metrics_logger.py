@@ -2,7 +2,7 @@
 
 import json
 import os
-from typing import Any, Dict
+from typing import Any
 
 from .base_metric import BaseMetric
 from .logger import setup_logger
@@ -13,7 +13,7 @@ from .results_analyzer import AnalyzedResults
 class MetricsLogger:
     """Handles logging metrics to local files and optionally to Azure ML."""
 
-    def __init__(self, metrics_registry: Dict[str, BaseMetric], output_dir: str, experiment_name: str, azure_ml_config: Dict[str, Any] = None):
+    def __init__(self, metrics_registry: dict[str, BaseMetric], output_dir: str, experiment_name: str, azure_ml_config: dict[str, Any] = None):
         """Initialize metrics logger.
 
         Args:
@@ -30,11 +30,7 @@ class MetricsLogger:
         os.makedirs(output_dir, exist_ok=True)
 
         if azure_ml_config.log_enabled:
-            self.mlflow_logger = MLflowLogger(
-                experiment_name=experiment_name,
-                metrics_registry=metrics_registry,
-                azure_ml_config=azure_ml_config
-            )
+            self.mlflow_logger = MLflowLogger(experiment_name=experiment_name, metrics_registry=metrics_registry, azure_ml_config=azure_ml_config)
 
     def log_results(self, results: AnalyzedResults, results_path) -> None:
         """Analyze results and log them locally and optionally to Azure ML.
@@ -53,10 +49,7 @@ class MetricsLogger:
             with open(output_path, "w") as f:
                 json.dump(results.to_dict(), f, indent=2)
 
-            self.logger.debug(f"Analyzed Results Summary for run ID {results.run_id}\n"
-                             f"Tags: {results.tags} \n"
-                             f"Aggregated Metrics: {results.aggregated_metrics} \n"
-                             f"Saved to: {output_path}")
+            self.logger.debug(f"Analyzed Results Summary for run ID {results.run_id}\nTags: {results.tags} \nAggregated Metrics: {results.aggregated_metrics} \nSaved to: {output_path}")
 
             # Log to Azure ML if enabled
             if self.azure_ml_config.log_enabled:

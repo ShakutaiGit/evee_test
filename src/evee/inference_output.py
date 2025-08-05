@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Dict
+from typing import Any
 
 
 @dataclass
@@ -8,10 +8,10 @@ class InferenceOutput:
 
     output: Any  # Model output
     model_name: str  # Name of the model used
-    record: Dict[str, Any]  # The input record
-    args: Dict[str, Any]  # Additional arguments used
+    record: dict[str, Any]  # The input record
+    args: dict[str, Any]  # Additional arguments used
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert the InferenceOutput instance to a dictionary."""
         return {
             "output": self.output,

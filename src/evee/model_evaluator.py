@@ -1,6 +1,7 @@
 """
 Core evaluator class for model evaluation.
 """
+
 import hashlib
 import importlib
 import json
@@ -8,14 +9,12 @@ import os
 import re
 import threading
 import time
-import uuid
 import warnings
-from abc import ABC
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from itertools import product
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any
 
 import mlflow
 import pandas as pd
@@ -43,11 +42,12 @@ from .metrics_logger import MetricsLogger
 from .results_analyzer import ResultsAnalyzer
 
 
-class ModelEvaluator(ABC):
+class ModelEvaluator:
     """Main evaluator class for assessing AI models."""
+
     _FILE_NAME_LENGTH_LIMIT = 240
 
-    def __init__(self, config_path: str = 'config.yaml', env_path: str = '.env', load_config_only: bool = False) -> None:
+    def __init__(self, config_path: str = "config.yaml", env_path: str = ".env", load_config_only: bool = False) -> None:
         """Initialize the evaluator with optional config path.
 
         Args:
@@ -57,10 +57,10 @@ class ModelEvaluator(ABC):
         load_dotenv(dotenv_path=env_path, verbose=True)
 
         self.logger = setup_logger(self.__class__.__module__)
-        self.console = Console(force_terminal=True) 
+        self.console = Console(force_terminal=True)
 
         self.config = self._load_config(config_path)
-        
+
         if load_config_only:
             return
 
@@ -93,22 +93,16 @@ class ModelEvaluator(ABC):
 
         self._current_dir = Path(os.getcwd())
         self._current_experiment_dir = self._create_experiment_dir()
-        self.metrics_logger = MetricsLogger(
-            metrics_registry=self.metrics_registry,
-            output_dir=self._current_experiment_dir,
-            experiment_name=self.config.experiment.name,
-            azure_ml_config=self.config.experiment.azure_ml
-        )
+        self.metrics_logger = MetricsLogger(metrics_registry=self.metrics_registry, output_dir=self._current_experiment_dir, experiment_name=self.config.experiment.name, azure_ml_config=self.config.experiment.azure_ml)
         self.results_analyzer = ResultsAnalyzer(self.metrics_registry)
 
         # Initialize a lock map for thread safety when saving results
         self.lock_map = {}
         self.lock_map_guard = threading.Lock()
-        
-        self.is_azure_ml = os.getenv("IS_AZURE_ML", "False").lower() == "true"
-        
 
-    def _register_metric(self, metric: Dict) -> None:
+        self.is_azure_ml = os.getenv("IS_AZURE_ML", "False").lower() == "true"
+
+    def _register_metric(self, metric: dict) -> None:
         """Register a metric from configuration.
 
         Args:
@@ -116,18 +110,18 @@ class ModelEvaluator(ABC):
         """
         try:
             metric_dict = metric.to_dict()
-            metric_name = metric_dict['name']
+            metric_name = metric_dict["name"]
             self.logger.debug(f"Registering metric: {metric_name}")
 
             if self.metrics_registry.get(metric_name):
                 raise ValueError(f"Metric {metric_name} is already registered. Each metric must have a unique name.")
 
             # Add metric to registry
-            metric_instance = self._load_class(metric_dict['entry_point'], metric_dict, BaseMetric)
+            metric_instance = self._load_class(metric_dict["entry_point"], metric_dict, BaseMetric)
             self.metrics_registry[metric_name] = metric_instance
             self.logger.debug(f"Metric {metric_name} registered successfully")
         except Exception:
-            self.logger.exception(f"Failed to register metric {metric_dict['name'] if 'name' in metric_dict else 'unknown'}")
+            self.logger.exception(f"Failed to register metric {metric_dict.get('name', 'unknown')}")
             raise
 
     def _load_config(self, config_path: str) -> Config:
@@ -146,12 +140,12 @@ class ModelEvaluator(ABC):
             self.logger.error(err_msg)
             raise FileNotFoundError(err_msg)
 
-        with open(config_path, "r") as f:
+        with open(config_path) as f:
             config_dict = yaml.safe_load(f)
             self.logger.debug("Configuration loaded successfully")
             return Config(config_dict)
 
-    def _register_model(self, model: Dict) -> BaseModel:
+    def _register_model(self, model: dict) -> BaseModel:
         """Register a model function by key.
 
 
@@ -185,9 +179,9 @@ class ModelEvaluator(ABC):
             Instantiated class
         """
         try:
-            module_parts = entry_point.split('.')
+            module_parts = entry_point.split(".")
             class_name = module_parts[-1]
-            module_path = '.'.join(module_parts[:-1])
+            module_path = ".".join(module_parts[:-1])
 
             module = importlib.import_module(module_path)
             cls = getattr(module, class_name)
@@ -198,9 +192,9 @@ class ModelEvaluator(ABC):
             return cls(init_args, self.connections_registry)
 
         except (ImportError, AttributeError) as e:
-            raise ImportError(f"Failed to load class from {entry_point}: {str(e)}")
+            raise ImportError(f"Failed to load class from {entry_point}: {str(e)}") from e
 
-    def _generate_args_combinations(self, model_config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _generate_args_combinations(self, model_config: dict[str, Any]) -> list[dict[str, Any]]:
         """Generate all combinations of arguments for the model.
 
         Args:
@@ -224,7 +218,7 @@ class ModelEvaluator(ABC):
         # Generate Cartesian product of all values
         combinations = []
         for values in product(*value_lists):
-            combination = dict(zip(keys, values))
+            combination = dict(zip(keys, values, strict=False))
             combinations.append(combination)
 
         return combinations
@@ -236,6 +230,7 @@ class ModelEvaluator(ABC):
         Example:
         {"a": {"x": "foo", "y": "bar"}, "b": "baz"} -> "foo_bar_baz"
         """
+
         def extract_values(obj):
             if not isinstance(obj, dict):
                 return [str(obj)]
@@ -243,6 +238,7 @@ class ModelEvaluator(ABC):
             for key in sorted(obj.keys()):
                 values.extend(extract_values(obj[key]))
             return values
+
         return "_".join(extract_values(d))
 
     def _simplify_combination_names(self, model_name, args_combinations):
@@ -253,7 +249,7 @@ class ModelEvaluator(ABC):
         Given the following args_combinations:
             {"prompt": "prompt1", "temp": 1, "limit": 100}
             {"prompt": "prompt2", "temp": 1, "limit": 100}
-        
+
         And model_name = "baseline",
         The method will return a dictionary with simplified names as keys and the args_combinations as values:
             {
@@ -271,12 +267,11 @@ class ModelEvaluator(ABC):
 
         # Identify keys that vary across configs
         varying_keys = set()
-        for key in args_combinations[0].keys():
+        for key in args_combinations[0]:
             values = set()
             for args in args_combinations:
                 value = args.get(key)
-                value = value if not isinstance(
-                    value, dict) else self._flatten_dict_values(value)
+                value = value if not isinstance(value, dict) else self._flatten_dict_values(value)
                 values.add(value)
             if len(values) > 1:
                 varying_keys.add(key)
@@ -287,8 +282,7 @@ class ModelEvaluator(ABC):
             values = []
             for key in sorted(varying_keys):
                 value = args.get(key)
-                value = str(value) if not isinstance(
-                    value, dict) else self._flatten_dict_values(value)
+                value = str(value) if not isinstance(value, dict) else self._flatten_dict_values(value)
                 values.append(value)
             suffix = "_".join(values)
 
@@ -314,7 +308,7 @@ class ModelEvaluator(ABC):
 
         return output_path
 
-    def _evaluate_record(self, record: Dict[str, Any], run_id: str, model_name: str, model_display_name:str, model: Any, **kwargs) -> EvaluationOutput:
+    def _evaluate_record(self, record: dict[str, Any], run_id: str, model_name: str, model_display_name: str, model: Any, **kwargs) -> EvaluationOutput:
         """Infer output for a record and compute its metrics.
 
         Args:
@@ -335,18 +329,11 @@ class ModelEvaluator(ABC):
         response_time_ms = (time.perf_counter() - start_time) * 1000
 
         metrics = self._compute_metrics(model_output)
-        system_metrics = {"response_time" : {"response_time_ms": response_time_ms}}
+        system_metrics = {"response_time": {"response_time_ms": response_time_ms}}
 
-        return EvaluationOutput(
-            run_id=run_id,
-            inference_output=model_output,
-            metrics=metrics,
-            system_metrics=system_metrics,
-            model_display_name=model_display_name,
-            metadata={"experiment_version": self.config.experiment.version}
-        )
+        return EvaluationOutput(run_id=run_id, inference_output=model_output, metrics=metrics, system_metrics=system_metrics, model_display_name=model_display_name, metadata={"experiment_version": self.config.experiment.version})
 
-    def _generate_unique_run_id(self, model_name: str, args: Dict[str, Any]) -> str:
+    def _generate_unique_run_id(self, model_name: str, args: dict[str, Any]) -> str:
         """Generate a unique run ID for the evaluation.
 
         Returns:
@@ -354,13 +341,13 @@ class ModelEvaluator(ABC):
         """
         name_too_long = len(model_name) > self._FILE_NAME_LENGTH_LIMIT
         if name_too_long:
-            trimmed_name = model_name.split('_')[0] if '_' in model_name else model_name[:self._FILE_NAME_LENGTH_LIMIT]
-            json_str = json.dumps(args, sort_keys=True, separators=(',', ':'))
+            trimmed_name = model_name.split("_")[0] if "_" in model_name else model_name[: self._FILE_NAME_LENGTH_LIMIT]
+            json_str = json.dumps(args, sort_keys=True, separators=(",", ":"))
             hashed_suffix = hashlib.blake2b(json_str.encode(), digest_size=4).hexdigest()
             model_name = f"{trimmed_name}_{hashed_suffix}"
 
         # clean to ensure valid file name
-        return re.sub(r'[/:*?"<>|]', '_', model_name)
+        return re.sub(r'[/:*?"<>|]', "_", model_name)
 
     def _encode_experiment_name(self, experiment_name: str) -> str:
         """Encode the experiment name to be used in the file name.
@@ -371,7 +358,7 @@ class ModelEvaluator(ABC):
             Encoded experiment name
         """
         # Replace spaces with underscores and remove special characters
-        return re.sub(r'[/\\:*?"<>|\s]', '_', experiment_name.lower())
+        return re.sub(r'[/\\:*?"<>|\s]', "_", experiment_name.lower())
 
     def _get_lock(self, key) -> threading.Lock:
         with self.lock_map_guard:
@@ -379,10 +366,10 @@ class ModelEvaluator(ABC):
                 self.lock_map[key] = threading.Lock()
             return self.lock_map[key]
 
-    def _create_output_path(self, model_name: str, args: Dict[str, Any]) -> Path:
+    def _create_output_path(self, model_name: str, args: dict[str, Any]) -> Path:
         unique_run_id = self._generate_unique_run_id(model_name=model_name, args=args)
         output_path = self._current_experiment_dir / f"{unique_run_id}.jsonl"
-        
+
         # ensure the output directory exists
         output_path.parent.mkdir(parents=True, exist_ok=True)
         return output_path
@@ -395,16 +382,15 @@ class ModelEvaluator(ABC):
         """
         # Save the result to a file
         try:
-            with self._get_lock(str(output_path)):
-                with open(output_path, "a") as f:
-                    output_dict = evaluation_output.to_dict()
-                    f.write(json.dumps(output_dict) + "\n")
+            with self._get_lock(str(output_path)), open(output_path, "a") as f:
+                output_dict = evaluation_output.to_dict()
+                f.write(json.dumps(output_dict) + "\n")
             self.logger.debug(f"Successfully saved evaluation result to {output_path}")
         except Exception:
             self.logger.exception("Failed to save model inference result")
             raise
 
-    def _compute_metrics(self, inference_output: InferenceOutput) -> Dict[str, Dict[str, Any]]:
+    def _compute_metrics(self, inference_output: InferenceOutput) -> dict[str, dict[str, Any]]:
         """Compute all registered metrics for a model inference output.
 
         Args:
@@ -428,7 +414,7 @@ class ModelEvaluator(ABC):
 
         return metric_results
 
-    def _infer_record(self, record: Dict[str, Any], model_name: str, model: BaseModel, **kwargs) -> Dict[str, Any]:
+    def _infer_record(self, record: dict[str, Any], model_name: str, model: BaseModel, **kwargs) -> dict[str, Any]:
         """Evaluate a single record using the specified model and args combination.
 
         Args:
@@ -446,13 +432,9 @@ class ModelEvaluator(ABC):
             self.logger.exception(f"Inference failed for '{model_name}' with args {kwargs}")
             raise
 
-        return InferenceOutput(
-            output=output,
-            model_name=model_name,
-            record=record,
-            args=kwargs)
+        return InferenceOutput(output=output, model_name=model_name, record=record, args=kwargs)
 
-    def load_dataset(self, dataset_config: Config = None, dataset_path:str = None) -> pd.DataFrame:
+    def load_dataset(self, dataset_config: Config = None, dataset_path: str = None) -> pd.DataFrame:
         """Return dataset as a pandas DataFrame.
 
         Args:
@@ -461,7 +443,7 @@ class ModelEvaluator(ABC):
         Returns:
             pd.DataFrame: Loaded dataset as a pandas DataFrame
         """
-        if dataset_path == None:
+        if dataset_path is None:
             dataset_path = self._current_dir / dataset_config.path
 
         self.logger.info(f"Loading dataset: {dataset_config.name} of type {dataset_config.type} from path: {dataset_path}")
@@ -484,7 +466,7 @@ class ModelEvaluator(ABC):
 
             self.logger.info(f"Successfully loaded dataset {dataset_config.name} with {len(dataset)} records")
             return dataset
-        except Exception as e:
+        except Exception:
             self.logger.exception(f"Failed to load dataset {dataset_config.name}")
             raise
 
@@ -502,14 +484,14 @@ class ModelEvaluator(ABC):
                 with mlflow.start_run(run_name="dummy_run"):
                     # Set the execution ID tag for the main Azure ML run
                     mlflow.set_tag("execution_id", self.metrics_logger.mlflow_logger.execution_id)
-        
+
         # Create a thread pool for concurrent processing
         max_workers = self.config.experiment.max_workers
         self.logger.debug(f"Creating thread pool for concurrent processing with max workers set to: {max_workers}")
-        
+
         # Submit a task to the executor for every combination of model and record in the dataset
         total_models = len(self.models_registry)
-        
+
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
@@ -520,11 +502,11 @@ class ModelEvaluator(ABC):
             TimeElapsedColumn(),
             TextColumn("remaining:"),
             TimeRemainingColumn(),
-            console=self.console
+            console=self.console,
         ) as progress:
             models_task = progress.add_task("🚀 Evaluating models", total=total_models)
-            
-            for model in self.models_registry.keys():
+
+            for model in self.models_registry:
                 model_name = self.models_registry[model]["config"]["name"]
                 model_instance = self.models_registry[model]["model"]
                 model_args = self.models_registry[model]["args"]
@@ -532,14 +514,14 @@ class ModelEvaluator(ABC):
                 run_id = None
                 if self.config.experiment.azure_ml.log_enabled:
                     unique_run_id = self._generate_unique_run_id(model_name=model, args=model_args)
-                
+
                     if self.metrics_logger.mlflow_logger.tracker_server_type == "azure_ml":
                         unique_run_id = f"{self.metrics_logger.mlflow_logger.execution_id}_{unique_run_id}"
-                    
+
                     mlflow_run = mlflow.start_run(run_name=unique_run_id)
                     run_id = mlflow_run.info.run_id
                     mlflow.set_tag("execution_id", self.metrics_logger.mlflow_logger.execution_id)
-                    
+
                 # Initialize list to store all futures
                 all_futures = []
 
@@ -554,20 +536,12 @@ class ModelEvaluator(ABC):
                     # Create submission task
                     for row in dataset.itertuples(index=False):
                         self.logger.debug(f"Submitting evaluation task for record with model: {model}, and args: {model_args}")
-                        future = executor.submit(
-                            self._evaluate_record,
-                            run_id=run_id,
-                            record=row._asdict(),
-                            model_name=model_name,
-                            model_display_name=model,
-                            model=model_instance,
-                            **model_args
-                        )
+                        future = executor.submit(self._evaluate_record, run_id=run_id, record=row._asdict(), model_name=model_name, model_display_name=model, model=model_instance, **model_args)
                         all_futures.append(future)
-                    
+
                     # Create completion task
                     completion_task = progress.add_task(f"✨ Evaluating model {model}", total=total_tasks)
-                    
+
                     # Wait for all futures to complete with progress bar
                     for future in as_completed(all_futures):
                         try:
@@ -584,7 +558,7 @@ class ModelEvaluator(ABC):
                     self.metrics_logger.log_results(analyzed_results, output_path)
                     if self.config.experiment.azure_ml.log_enabled:
                         mlflow.end_run()
-                except Exception as e:
+                except Exception:
                     self.logger.exception(f"Error analyzing and logging results for model: {model} ")
                     if self.config.experiment.azure_ml.log_enabled:
                         mlflow.end_run(status="FAILED")

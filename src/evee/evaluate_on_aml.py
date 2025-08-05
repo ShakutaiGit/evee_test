@@ -2,7 +2,6 @@ import argparse
 import os
 from logging import Logger
 from pathlib import Path
-from typing import Dict, Optional
 
 from azure.ai.ml import Input, MLClient, command
 from azure.ai.ml.constants import AssetTypes, InputOutputModes
@@ -30,13 +29,8 @@ def authenticate(logger: Logger, azure_tenant_id: str) -> None:
         Exception: If authentication fails.
     """
     try:
-        logger.info(
-            "Attempting to authenticate using CLI Credential, Managed Identity, or Interactive Browser Credential")
-        credential = ChainedTokenCredential(
-            AzureCliCredential(tenant_id=azure_tenant_id),
-            ManagedIdentityCredential(tenant_id=azure_tenant_id),
-            InteractiveBrowserCredential(tenant_id=azure_tenant_id)
-        )
+        logger.info("Attempting to authenticate using CLI Credential, Managed Identity, or Interactive Browser Credential")
+        credential = ChainedTokenCredential(AzureCliCredential(tenant_id=azure_tenant_id), ManagedIdentityCredential(tenant_id=azure_tenant_id), InteractiveBrowserCredential(tenant_id=azure_tenant_id))
         credential.get_token("https://management.azure.com/.default")
 
         logger.info("Authentication successful")
@@ -50,14 +44,8 @@ def init_ml_client(logger: Logger, model_evaluator: ModelEvaluator, credential: 
     """Initialize the Azure ML client."""
     try:
         workspace_config = model_evaluator.config.experiment.azure_ml.workspace
-        logger.info(
-            f"Initializing Azure ML Client for workspace: {workspace_config.name}")
-        ml_client = MLClient(
-            credential=credential,
-            subscription_id=workspace_config.subscription_id,
-            resource_group_name=workspace_config.resource_group,
-            workspace_name=workspace_config.name
-        )
+        logger.info(f"Initializing Azure ML Client for workspace: {workspace_config.name}")
+        ml_client = MLClient(credential=credential, subscription_id=workspace_config.subscription_id, resource_group_name=workspace_config.resource_group, workspace_name=workspace_config.name)
 
         logger.info("Azure ML Client initialized successfully")
         return ml_client
@@ -74,16 +62,12 @@ def init_compute_target(ml_client: MLClient, model_evaluator: ModelEvaluator, lo
 
         # Check if the compute target already exists
         try:
-            logger.info(
-                f"Checking if compute target '{compute_target_config.name}' exists...")
-            compute_target = ml_client.compute.get(
-                name=compute_target_config.name)
-            logger.info(
-                f"Compute target '{compute_target_config.name}' already exists, using existing compute target.")
+            logger.info(f"Checking if compute target '{compute_target_config.name}' exists...")
+            compute_target = ml_client.compute.get(name=compute_target_config.name)
+            logger.info(f"Compute target '{compute_target_config.name}' already exists, using existing compute target.")
             return compute_target
         except ResourceNotFoundError:
-            logger.info(
-                f"Initializing compute target: {compute_target_config.name}")
+            logger.info(f"Initializing compute target: {compute_target_config.name}")
 
             aml_compute = AmlCompute(
                 name=compute_target_config.name,
@@ -95,10 +79,8 @@ def init_compute_target(ml_client: MLClient, model_evaluator: ModelEvaluator, lo
                 idle_time_before_scale_down=compute_target_config.idle_time_before_scale_down,
                 tier=compute_target_config.tier,
             )
-            compute_target = ml_client.compute.begin_create_or_update(
-                aml_compute).result()
-            logger.info(
-                f"Compute target '{compute_target_config.name}' initialized successfully")
+            compute_target = ml_client.compute.begin_create_or_update(aml_compute).result()
+            logger.info(f"Compute target '{compute_target_config.name}' initialized successfully")
 
             return compute_target
     except Exception as e:
@@ -110,31 +92,25 @@ def init_environment(ml_client: MLClient, model_evaluator: ModelEvaluator, logge
     """Initialize the environment for Azure ML."""
 
     env_config = model_evaluator.config.experiment.azure_ml.environment
-    logger.info(
-        f"Initializing Azure ML environment: {env_config.name}:{env_config.version}")
+    logger.info(f"Initializing Azure ML environment: {env_config.name}:{env_config.version}")
 
     # check if the environment already exists
     try:
-        environment = ml_client.environments.get(
-            name=env_config.name, version=env_config.version)
-        logger.info(
-            f"Environment {env_config.name}:{env_config.version} already exists, using existing environment.")
+        environment = ml_client.environments.get(name=env_config.name, version=env_config.version)
+        logger.info(f"Environment {env_config.name}:{env_config.version} already exists, using existing environment.")
         return environment
-    except ResourceNotFoundError as e:
+    except ResourceNotFoundError:
         try:
-            logger.info(
-                f"Environment {env_config.name}:{env_config.version} does not exist, creating a new environment.")
+            logger.info(f"Environment {env_config.name}:{env_config.version} does not exist, creating a new environment.")
             # create the environment
             environment = Environment(
-                build=BuildContext(
-                    path="../", dockerfile_path=f"{os.path.basename(os.getcwd())}/Dockerfile.aml"),
+                build=BuildContext(path="../", dockerfile_path=f"{os.path.basename(os.getcwd())}/Dockerfile.aml"),
                 name=env_config.name,
                 version=env_config.version,
             )
 
             environment = ml_client.environments.create_or_update(environment)
-            logger.info(
-                f"Environment initialized: {env_config.name}:{env_config.version}")
+            logger.info(f"Environment initialized: {env_config.name}:{env_config.version}")
 
             return environment
         except Exception as e:
@@ -146,23 +122,13 @@ def init_dataset(ml_client: MLClient, model_evaluator: ModelEvaluator, logger: L
     dataset_config = model_evaluator.config.experiment.dataset
 
     try:
-        logger.info(
-            f'Initializing dataset {dataset_config.name} with version {dataset_config.version} from path {dataset_config.path}')
-        data = ml_client.data.get(
-            name=dataset_config.name, version=dataset_config.version)
-        logger.info(
-            f"Dataset {dataset_config.name} already exists in Azure ML, using existing dataset.")
+        logger.info(f"Initializing dataset {dataset_config.name} with version {dataset_config.version} from path {dataset_config.path}")
+        data = ml_client.data.get(name=dataset_config.name, version=dataset_config.version)
+        logger.info(f"Dataset {dataset_config.name} already exists in Azure ML, using existing dataset.")
         return data
-    except ResourceNotFoundError as e:
-        logger.info(
-            f"Dataset {dataset_config.name} does not exist, creating a new dataset in Azure ML.")
-        data = Data(
-            name=dataset_config.name,
-            version=dataset_config.version,
-            description=model_evaluator.config.experiment.description,
-            path=dataset_config.path,
-            type=AssetTypes.URI_FILE
-        )
+    except ResourceNotFoundError:
+        logger.info(f"Dataset {dataset_config.name} does not exist, creating a new dataset in Azure ML.")
+        data = Data(name=dataset_config.name, version=dataset_config.version, description=model_evaluator.config.experiment.description, path=dataset_config.path, type=AssetTypes.URI_FILE)
 
         return ml_client.data.create_or_update(data)
     except Exception as e:
@@ -170,30 +136,29 @@ def init_dataset(ml_client: MLClient, model_evaluator: ModelEvaluator, logger: L
         raise e
 
 
-def evaluate(ml_client: MLClient, config_path: str, compute_target: AmlCompute, environment: Environment, env_variables: Dict[str, Optional[str]], model_evaluator: ModelEvaluator, dataset: Data, logger: Logger) -> Job:
+def evaluate(ml_client: MLClient, config_path: str, compute_target: AmlCompute, environment: Environment, env_variables: dict[str, str | None], model_evaluator: ModelEvaluator, dataset: Data, logger: Logger) -> Job:
     logger.info("Initializing evaluation job on Azure ML...")
 
     job_command = command(
         experiment_name=model_evaluator.config.experiment.name,
         display_name=model_evaluator.config.experiment.name,
-        inputs=dict(
-            config=Input(
+        inputs={
+            "config": Input(
                 type=AssetTypes.URI_FILE,
                 path=config_path,
                 mode=InputOutputModes.RO_MOUNT,
             ),
-            dataset=Input(
+            "dataset": Input(
                 type=AssetTypes.URI_FILE,
                 path=dataset.path,
                 mode=InputOutputModes.RO_MOUNT,
-            )
-        ),
+            ),
+        },
         compute=compute_target.name,
         environment=environment,
         environment_variables=env_variables,
         code=str(Path.cwd().parent),
-        command="cd " + os.path.basename(os.getcwd(
-        )) + " && uv sync && source .venv/bin/activate && uv run python -m evee.evaluate_locally --config ${{inputs.config}} --dataset ${{inputs.dataset}}",
+        command="cd " + os.path.basename(os.getcwd()) + " && uv sync && source .venv/bin/activate && uv run python -m evee.evaluate_locally --config ${{inputs.config}} --dataset ${{inputs.dataset}}",
     )
 
     return ml_client.jobs.create_or_update(job_command)
@@ -218,14 +183,12 @@ def main(config_path: str, env_path: str, stream_logs: bool):
     compute_target = init_compute_target(ml_client, model_evaluator, logger)
     environment = init_environment(ml_client, model_evaluator, logger)
     dataset = init_dataset(ml_client, model_evaluator, logger)
-    job = evaluate(ml_client, config_path, compute_target,
-                   environment, env_variables, model_evaluator, dataset, logger)
+    job = evaluate(ml_client, config_path, compute_target, environment, env_variables, model_evaluator, dataset, logger)
     if stream_logs:
         logger.info(f"Streaming logs for job: {job.name}")
         ml_client.jobs.stream(job.name)
     else:
-        logger.info(
-            f"Job {job.name} submitted successfully, you can check the status in Azure ML Studio and submit more jobs.")
+        logger.info(f"Job {job.name} submitted successfully, you can check the status in Azure ML Studio and submit more jobs.")
 
 
 if __name__ == "__main__":
@@ -249,13 +212,10 @@ if __name__ == "__main__":
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⢿⢿⡧⠀⠀⠈⠉⠀⠀⠀⠀⠀⠀                              
 """)
 
-    parser = argparse.ArgumentParser(description='Model Evaluation Framework')
-    parser.add_argument('-c', '--config', type=str,
-                        required=True, help='Path to config file')
-    parser.add_argument('-e', '--env', type=str, default='.env',
-                        help='Path to .env file (default: .env)')
-    parser.add_argument('-s', '--stream-logs', type=bool,
-                        default=True, help='Stream logs (default: True)')
+    parser = argparse.ArgumentParser(description="Model Evaluation Framework")
+    parser.add_argument("-c", "--config", type=str, required=True, help="Path to config file")
+    parser.add_argument("-e", "--env", type=str, default=".env", help="Path to .env file (default: .env)")
+    parser.add_argument("-s", "--stream-logs", type=bool, default=True, help="Stream logs (default: True)")
     args = parser.parse_args()
 
     main(args.config, args.env, args.stream_logs)
