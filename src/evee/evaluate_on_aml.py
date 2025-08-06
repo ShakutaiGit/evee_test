@@ -192,6 +192,7 @@ def main(config_path: str, env_path: str, stream_logs: bool):
     else:
         logger.info(f"Job {job.name} submitted successfully, you can check the status in Azure ML Studio and submit more jobs.")
 
+
 def prompt_evaluation_confirmation(model_evaluator):
     console = Console()
     console.print("Calculating the number of model combinations to evaluate...", style="bold blue")
@@ -200,9 +201,9 @@ def prompt_evaluation_confirmation(model_evaluator):
         model_combinations = model_evaluator.generate_args_combinations(model)
         count += len(model_combinations)
         console.print(f"Model [bold cyan]{model.name}[/bold cyan] has [bold yellow]{len(model_combinations)}[/bold yellow] combinations to evaluate.")
-    
+
     console.print(f"\nTotal number of model combinations to evaluate: [bold red]{count}[/bold red]")
-    
+
     # Use rich's Confirm for better UX
     if not Confirm.ask("Do you want to continue?", default=True):
         console.print("Evaluation cancelled.", style="bold red")
