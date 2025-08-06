@@ -14,6 +14,8 @@ from azure.identity import (
     ManagedIdentityCredential,
 )
 from dotenv import dotenv_values, load_dotenv
+from rich.console import Console
+from rich.prompt import Confirm
 
 from .logger import setup_logger
 from .model_evaluator import ModelEvaluator
@@ -177,7 +179,7 @@ def main(config_path: str, env_path: str, stream_logs: bool):
     logger = setup_logger("azureml_model_evaluator")
 
     model_evaluator = ModelEvaluator(config_path, load_config_only=True)
-
+    prompt_evaluation_confirmation(model_evaluator)
     credential = authenticate(logger, model_evaluator.config.experiment.azure_ml.workspace.tenant_id)
     ml_client = init_ml_client(logger, model_evaluator, credential)
     compute_target = init_compute_target(ml_client, model_evaluator, logger)
@@ -189,6 +191,22 @@ def main(config_path: str, env_path: str, stream_logs: bool):
         ml_client.jobs.stream(job.name)
     else:
         logger.info(f"Job {job.name} submitted successfully, you can check the status in Azure ML Studio and submit more jobs.")
+
+def prompt_evaluation_confirmation(model_evaluator):
+    console = Console()
+    console.print("Calculating the number of model combinations to evaluate...", style="bold blue")
+    count = 0
+    for model in model_evaluator.config.experiment.models:
+        model_combinations = model_evaluator.generate_args_combinations(model)
+        count += len(model_combinations)
+        console.print(f"Model [bold cyan]{model.name}[/bold cyan] has [bold yellow]{len(model_combinations)}[/bold yellow] combinations to evaluate.")
+    
+    console.print(f"\nTotal number of model combinations to evaluate: [bold red]{count}[/bold red]")
+    
+    # Use rich's Confirm for better UX
+    if not Confirm.ask("Do you want to continue?", default=True):
+        console.print("Evaluation cancelled.", style="bold red")
+        exit(0)
 
 
 if __name__ == "__main__":

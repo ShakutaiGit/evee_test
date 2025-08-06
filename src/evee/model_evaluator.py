@@ -158,7 +158,7 @@ class ModelEvaluator:
         self.logger.debug(f"Registering model: {model.entry_point}")
 
         # Generate all combinations of arguments for the model
-        arg_combinations = self._generate_args_combinations(model)
+        arg_combinations = self.generate_args_combinations(model)
 
         # Add model combinations to self.models_registry
         combination_by_name = self._simplify_combination_names(model["name"], arg_combinations)
@@ -194,7 +194,7 @@ class ModelEvaluator:
         except (ImportError, AttributeError) as e:
             raise ImportError(f"Failed to load class from {entry_point}: {str(e)}") from e
 
-    def _generate_args_combinations(self, model_config: dict[str, Any]) -> list[dict[str, Any]]:
+    def generate_args_combinations(self, model_config: dict[str, Any]) -> list[dict[str, Any]]:
         """Generate all combinations of arguments for the model.
 
         Args:
