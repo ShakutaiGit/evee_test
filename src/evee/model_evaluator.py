@@ -328,7 +328,8 @@ class ModelEvaluator:
         model_output = self._infer_record(record, model_name, model, **kwargs)
         response_time_ms = (time.perf_counter() - start_time) * 1000
 
-        metrics = self._compute_metrics(model_output)
+        model_config = self.models_registry[model_display_name]["config"]
+        metrics = self._compute_metrics(model_output, model_config)
         system_metrics = {"response_time": {"response_time_ms": response_time_ms}}
 
         return EvaluationOutput(run_id=run_id, inference_output=model_output, metrics=metrics, system_metrics=system_metrics, model_display_name=model_display_name, metadata={"experiment_version": self.config.experiment.version})
@@ -390,20 +391,25 @@ class ModelEvaluator:
             self.logger.exception("Failed to save model inference result")
             raise
 
-    def _compute_metrics(self, inference_output: InferenceOutput) -> dict[str, dict[str, Any]]:
-        """Compute all registered metrics for a model inference output.
+    def _compute_metrics(self, inference_output: InferenceOutput, model_config: dict) -> dict[str, dict[str, Any]]:
+        """Compute metrics for a model inference output.
 
         Args:
             inference_output: The inference output to compute metrics for
+            model_config: The model configuration containing optional metrics specification
 
         Returns:
             Dictionary of metric results {'metric_name': {'score': value, ...}}
         """
         self.logger.debug(f"Computing metrics for model inference output: {inference_output.to_dict()}")
 
+        # Determine which metrics to compute
+        metrics_to_compute = self._get_metrics_for_model(model_config)
+        self.logger.debug(f"Computing metrics: {list(metrics_to_compute.keys())}")
+
         metric_results = {}
 
-        for metric_name, metric in self.metrics_registry.items():
+        for metric_name, metric in metrics_to_compute.items():
             try:
                 self.logger.debug(f"Computing metric: {metric_name}")
                 result = metric.compute(inference_output)
@@ -413,6 +419,40 @@ class ModelEvaluator:
                 self.logger.exception(f"Failed to compute metric {metric_name} for model inference output: {inference_output.to_dict()}")
 
         return metric_results
+
+    def _get_metrics_for_model(self, model_config: Config) -> dict[str, Any]:
+        """Get the metrics that should be computed for a specific model.
+
+        Args:
+            model_config: The model configuration dictionary
+
+        Returns:
+            Dictionary of metric name to metric instance for the specified model
+        """
+        # Check if model has custom metrics specified
+        model_config_dict = model_config.to_dict()
+        specified_metrics = model_config_dict.get("metrics")
+
+        if specified_metrics is None:
+            # If no metrics specified, use all registered metrics
+            self.logger.debug("No metrics specified for model, using all registered metrics")
+            return self.metrics_registry
+
+        # Validate that specified metrics exist in the registry
+        metrics_to_compute = {}
+        for metric_name in specified_metrics:
+            if metric_name not in self.metrics_registry:
+                error = f"Metric '{metric_name}' specified in model config but not found in metrics registry."
+                self.logger.error(error)
+                raise ValueError(error)
+            metrics_to_compute[metric_name] = self.metrics_registry[metric_name]
+
+        if not metrics_to_compute:
+            error = f"No valid metrics found for model '{model_config.name}'. Make sure the specified metrics are registered in the config."
+            self.logger.error(error)
+            raise ValueError(error)
+
+        return metrics_to_compute
 
     def _infer_record(self, record: dict[str, Any], model_name: str, model: BaseModel, **kwargs) -> dict[str, Any]:
         """Evaluate a single record using the specified model and args combination.

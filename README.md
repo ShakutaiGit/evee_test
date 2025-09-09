@@ -175,6 +175,29 @@ model=rag;llm=o3-mini;search_type=vector;vector_db=azure_search;embedding_model=
 model=rag;llm=o3-mini;search_type=keyword;vector_db=azure_search;embedding_model=text-embedding-3-large
 ```
 
+**Optional Metrics Per Model**
+
+The framework supports specifying which metrics should be computed for each model.
+
+**Configuration:**
+- If the `metrics` field is **not specified** for a model → **all registered metrics** are computed (default behavior)
+- If the `metrics` field **is specified** for a model → **only the listed metrics** are computed
+- Metric names must match exactly with the names defined in the global `metrics` section
+
+example:
+
+```yaml
+models:
+  - name: "rag"
+    entry_point: "models.rag.RAGQuestionAnsweringGenerator"
+    args:
+      - llm: ["gpt-4", "o3-mini"]
+      - search_type: ["hybrid", "vector", "keyword"]
+    metrics: ["Bleu", "Rouge"]
+```
+
+This configuration ensures that only the specified metrics (Bleu and Rouge) are computed for the "rag" model during evaluation.
+
 **Metric Configuration**
 
 ```yaml
